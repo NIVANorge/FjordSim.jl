@@ -41,7 +41,7 @@ across fjords.
 - `plot_file`: Name of the diagnostic bathymetry plot. Required.
 - `geodatabase_file`: Name of the Geonorge Sjøkart FileGDB database.
 - `raw_directory`: Scratch directory holding the intermediate regional raw dataset.
-- `raw_resolution_factor`: Native raw-grid refinement relative to the target grid.
+- `raw_resolution_factor`: Native raw-grid refinement relative to the target grid's smallest cell.
 - `padding_cells`: Number of target-grid cell widths added around the region.
 - `include_contours`: Sample `dybdekurve` contour lines in addition to depth points.
 - `contour_stride`: Sample every n-th contour vertex.

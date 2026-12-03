@@ -29,7 +29,7 @@ using Oceananigans: prognostic_state, restore_prognostic_state!
 using Oceananigans.Architectures: architecture, on_architecture
 using Oceananigans.Utils: prettytime, launch!
 using Oceananigans.TimeSteppers: Clock, reset!, update_state!
-using Oceananigans.Grids: x_domain, y_domain, node, λnodes, φnodes, znodes, Center, Face
+using Oceananigans.Grids: x_domain, y_domain, λnodes, φnodes, znodes, Center, Face
 using Oceananigans.Fields: location
 using Oceananigans.AbstractOperations: @at
 using NumericalEarth
@@ -325,21 +325,30 @@ Called inside a kernel, so: no branches, and a literal zero in the `max`.
 @inline sponge_ramp(distance_cells, width_cells) = max(0, 1 - distance_cells / width_cells)^2
 
 """
-    sponge_strength(λ, φ, parameters)
+    face_offset(ℓ)
 
-How strong the sponge is at one point, as a fraction of its edge value: the largest ramp over the
-four lateral edges.
+How far a node at location `ℓ` sits from its cell's lower face, in cells.
+"""
+@inline face_offset(::Center) = 1 // 2
+@inline face_offset(::Face) = 0
+
+"""
+    sponge_strength(i, j, ℓx, ℓy, parameters)
+
+How strong the sponge is at the node `(i, j)` at locations `ℓx`, `ℓy`, as a fraction of its edge
+value: the largest ramp over the four lateral edges.
 
 Each edge contributes `on * ramp(distance)`, where `on` is 1.0 for an open edge and 0.0 for a closed
 one — a multiplier rather than a branch, so the four edges are one straight-line expression whatever
-subset the setup opened. Distances are in cells, which is what makes one `width_cells` mean the same
-thing on both axes of a grid whose degrees are not square.
+subset the setup opened. Distances are counted in cells from the indices, which is what makes one
+`width_cells` mean the same thing on both axes of a grid whose degrees are not square, and on a grid
+whose cells are not evenly spaced.
 """
-@inline function sponge_strength(λ, φ, p)
-    south = p.south * sponge_ramp((φ - p.φ_south) / p.Δφ, p.width)
-    north = p.north * sponge_ramp((p.φ_north - φ) / p.Δφ, p.width)
-    west = p.west * sponge_ramp((λ - p.λ_west) / p.Δλ, p.width)
-    east = p.east * sponge_ramp((p.λ_east - λ) / p.Δλ, p.width)
+@inline function sponge_strength(i, j, ℓx, ℓy, p)
+    south = p.south * sponge_ramp(j - 1 + face_offset(ℓy), p.width)
+    north = p.north * sponge_ramp(p.Ny + 1 - j - face_offset(ℓy), p.width)
+    west = p.west * sponge_ramp(i - 1 + face_offset(ℓx), p.width)
+    east = p.east * sponge_ramp(p.Nx + 1 - i - face_offset(ℓx), p.width)
     return max(max(south, north), max(west, east))
 end
 
@@ -359,43 +368,29 @@ says nothing about the closure at all. The discrete form is the path that actual
 `parameters`, so it is the one to use.
 
 `ℓx, ℓy, ℓz` are the location Oceananigans wants the coefficient at, which differs between the
-viscosity's four staggered flavours; `node` is what turns them into coordinates. The vertical node
-is unused — the sponge is a horizontal ramp at every depth.
+viscosity's four staggered flavours. `ℓz` is unused — the sponge is a horizontal ramp at every depth.
 """
-@inline function sponge_viscosity(i, j, k, grid, ℓx, ℓy, ℓz, clock, fields, p)
-    λ, φ, _ = node(i, j, k, grid, ℓx, ℓy, ℓz)
-    return p.ν * sponge_strength(λ, φ, p)
-end
+@inline sponge_viscosity(i, j, k, grid, ℓx, ℓy, ℓz, clock, fields, p) = p.ν * sponge_strength(i, j, ℓx, ℓy, p)
 
-@inline function sponge_diffusivity(i, j, k, grid, ℓx, ℓy, ℓz, clock, fields, p)
-    λ, φ, _ = node(i, j, k, grid, ℓx, ℓy, ℓz)
-    return p.κ * sponge_strength(λ, φ, p)
-end
+@inline sponge_diffusivity(i, j, k, grid, ℓx, ℓy, ℓz, clock, fields, p) = p.κ * sponge_strength(i, j, ℓx, ℓy, p)
 
 """
     sponge_parameters(config::BoundarySponge, grid, edges)
 
-The `NamedTuple` the two coefficient functions read: the domain's extent, its cell size, the ramp
-width, the two coefficients, and one `1.0`/`0.0` multiplier per lateral edge.
+The `NamedTuple` the two coefficient functions read: the grid's cell counts, the ramp width, the
+two coefficients, and one `1.0`/`0.0` multiplier per lateral edge.
 
-Every entry is the grid's own `eltype`, including the edge switches, so the tuple is concretely
-typed and the kernel branch-free without ever mixing in `Float64` alongside `Float32` field data.
-The cell sizes are the nominal `Δλ` and `Δφ` of the underlying grid, which is what `width_cells`
-counts.
+Every entry is the grid's own `eltype`, including the cell counts and the edge switches, so the
+tuple is concretely typed and the kernel branch-free without ever mixing in `Float64` alongside
+`Float32` field data.
 """
 function sponge_parameters(config::BoundarySponge, grid, edges)
     FT = eltype(grid)
-    λ_west, λ_east = x_domain(grid)
-    φ_south, φ_north = y_domain(grid)
     Nx, Ny, _ = size(grid)
 
     return (;
-        λ_west = FT(λ_west),
-        λ_east = FT(λ_east),
-        φ_south = FT(φ_south),
-        φ_north = FT(φ_north),
-        Δλ = FT(λ_east - λ_west) / Nx,
-        Δφ = FT(φ_north - φ_south) / Ny,
+        Nx = FT(Nx),
+        Ny = FT(Ny),
         width = FT(config.width_cells),
         ν = convert(FT, config.viscosity),
         κ = convert(FT, config.diffusivity),

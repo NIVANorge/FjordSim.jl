@@ -74,6 +74,8 @@ end
             :run_simulation,
             :validate_simulation,
             :EvenGrid,
+            :RefinedGrid,
+            :Refinement,
             :DybdedataConfig,
             :DepthCap,
             :NVELakeBathymetryConfig,
@@ -356,8 +358,7 @@ end
         sponge = BoundarySponge(base = base, width_cells = 4, viscosity = 30.0, diffusivity = 15.0)
 
         parameters = sponge_parameters(sponge, grid, [:south])
-        @test parameters.Δφ ≈ 1 / 20
-        @test parameters.Δλ ≈ 1 / 10
+        @test (parameters.Nx, parameters.Ny) == (10, 20)
         @test (parameters.south, parameters.north, parameters.west, parameters.east) ==
               (1.0, 0.0, 0.0, 0.0)
         # Every entry is a Float64, edge switches included, so the tuple stays concretely typed and
@@ -366,15 +367,16 @@ end
 
         # Only the open edge sponges. The closed ones are switched off by their multiplier, not by
         # a branch, so a point in the far corner is still exactly zero.
-        @test sponge_strength(10.5, 59.0, parameters) == 1.0
-        @test sponge_strength(10.5, 60.0, parameters) == 0.0
-        @test sponge_strength(10.0, 59.5, parameters) == 0.0
+        @test sponge_strength(5, 1, Center(), Face(), parameters) == 1.0     # the south face
+        @test sponge_strength(5, 21, Center(), Face(), parameters) == 0.0    # the north face
+        @test sponge_strength(1, 11, Face(), Face(), parameters) == 0.0      # the west face
+        @test sponge_strength(5, 1, Center(), Center(), parameters) == sponge_ramp(1 // 2, 4)
 
         # Opening a second edge is one config change and nothing else: the strength is the largest
         # ramp over the edges, so a corner belongs to whichever it is nearer.
         two = sponge_parameters(sponge, grid, [:south, :west])
-        @test sponge_strength(10.0, 59.5, two) == 1.0
-        @test sponge_strength(10.0, 59.0, two) == 1.0
+        @test sponge_strength(1, 11, Face(), Face(), two) == 1.0
+        @test sponge_strength(1, 1, Face(), Face(), two) == 1.0
 
         # `model_closure` is the hook, and its fallback is the identity — which is what keeps every
         # setup that names a plain Oceananigans closure working untouched.
@@ -1528,6 +1530,44 @@ end
         end
     end
 
+    @testset "refined grid" begin
+        config = RefinedGrid(
+            halo = (1, 1, 1),
+            longitude = (10.0, 10.5),
+            latitude = (59.0, 59.4),
+            z_faces = [-20.0, -10.0, 0.0],
+            spacing = 1000.0,
+            refinements = [Refinement(longitude = (10.2, 10.25), latitude = (59.1, 59.12), spacing = 250.0)],
+            growth = 1.1,
+        )
+        grid = FjordSim.Grids.domain_grid(config, CPU())
+        longitude_faces = Array(λnodes(grid, Face()))
+        latitude_faces = Array(φnodes(grid, Face()))
+
+        # The faces span the domain exactly, refined inside the box and at the spacing far from it.
+        @test (first(longitude_faces), last(longitude_faces)) == config.longitude
+        @test (first(latitude_faces), last(latitude_faces)) == config.latitude
+        metres = Oceananigans.defaults.planet_radius * π / 180
+        Δy = diff(latitude_faces) .* metres
+        inside = [59.1 <= φ <= 59.12 for φ in latitude_faces[1:end - 1]]
+        @test all(isapprox.(Δy[inside], 250; rtol = 0.02))
+        @test isapprox(maximum(Δy), 1000; rtol = 0.02)
+        ratio = Δy[2:end] ./ Δy[1:end - 1]
+        @test maximum(max.(ratio, 1 ./ ratio)) < 1.12
+
+        # The bathymetry file carries the faces, so the simulation grid, in `float_type`, reloads
+        # them rather than inferring evenly spaced ones from the centres.
+        mktempdir() do tmp
+            bottom_height = Field{Center, Center, Nothing}(grid)
+            set!(bottom_height, -15.0)
+            bathymetry_file = joinpath(tmp, "bathymetry.nc")
+            write_bathymetry_file(bathymetry_file, grid, bottom_height)
+            reloaded = FjordSim.Grids.simulation_grid(config, bathymetry_file, CPU())
+            @test Array(λnodes(reloaded, Face())) ≈ longitude_faces
+            @test Array(φnodes(reloaded, Face())) ≈ latitude_faces
+        end
+    end
+
     @testset "gap filling" begin
         fill_diagonal_pairs = FjordSim.Bathymetry.fill_diagonal_pairs
         fill_secondary_diagonal_pairs = FjordSim.Bathymetry.fill_secondary_diagonal_pairs
@@ -2090,7 +2130,7 @@ end
         # Two 100 m basins in the outer columns of a 5 x 3 target grid, joined along its middle row
         # by a channel the native grid, at twice the resolution, holds at 20 m between a 2 m flank.
         # A cell mean gives the channel 11 m: the sill the regrid made shallower than the source's.
-        longitude, latitude = collect(1.0:5.0), collect(1.0:3.0)
+        longitude, latitude = collect(0.5:5.5), collect(0.5:3.5)   # the target cells' faces
         native_longitude, native_latitude = collect(0.75:0.5:5.25), collect(0.75:0.5:3.25)
         native_h = zeros(10, 6)
         native_h[[1, 2, 9, 10], :] .= -100
@@ -2130,11 +2170,11 @@ end
         regridded[[1, 5], :] .= -100
         regridded[2:4, [2, 4]] .= -11
 
-        restored = preserve_sill_depths(regridded, longitude, collect(1.0:5.0), native)
+        restored = preserve_sill_depths(regridded, longitude, collect(0.5:5.5), native)
         @test count(restored .!= regridded) == 3
         @test sort([restored[3, 2], restored[3, 4]]) == [-20.0, -11.0]
 
-        # Wired into smooth_bathymetry_gaps!, which takes the target cell centres from the field's
+        # Wired into smooth_bathymetry_gaps!, which takes the target cell faces from the field's
         # grid, and opt-in: without `preserve_sills` the native field is never read.
         grid = LatitudeLongitudeGrid(
             CPU();
@@ -2170,20 +2210,20 @@ end
         h[4, 3] = 1.0
         h[2, 2] = -3.0
         wall = DepthCap(longitude = [0.5, 3.9], latitude = [1.5, 1.5], depth = 6.0)
-        capped = cap_depths(h, (0.0, 4.0), (0.0, 3.0), [wall])
+        capped = cap_depths(h, collect(0.0:4.0), collect(0.0:3.0), [wall])
         @test capped[:, 2] == [-6.0, -3.0, -6.0, -6.0]   # the 3 m cell stays shallower
         @test capped[:, [1, 3]] == h[:, [1, 3]]
 
         # A diagonal line marks every cell it passes through, so the cells it leaves on either
         # side meet only at corners and no face connects them.
         diagonal = DepthCap(longitude = [0.5, 2.5], latitude = [0.5, 2.5], depth = 6.0)
-        capped = cap_depths(fill(-50.0, 3, 3), (0.0, 3.0), (0.0, 3.0), [diagonal])
+        capped = cap_depths(fill(-50.0, 3, 3), collect(0.0:3.0), collect(0.0:3.0), [diagonal])
         for i in 1:3
             @test capped[i, i] == -6.0
         end
 
         # Land and cells outside the domain are left alone.
-        capped = cap_depths(h, (0.0, 4.0), (0.0, 3.0), [DepthCap(longitude = [3.5, 9.0], latitude = [2.5, 2.5], depth = 6.0)])
+        capped = cap_depths(h, collect(0.0:4.0), collect(0.0:3.0), [DepthCap(longitude = [3.5, 9.0], latitude = [2.5, 2.5], depth = 6.0)])
         @test capped[4, 3] == 1.0
         @test capped == h
 

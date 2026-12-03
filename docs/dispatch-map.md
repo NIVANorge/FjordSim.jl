@@ -157,10 +157,10 @@ No built-in implementation.
 
 ### `AbstractGridConfig`
 
-| Hook | Status | `EvenGrid` |
-|---|---|---|
-| `domain_grid` | required | ✓ |
-| `simulation_grid` | required | ✓ |
+| Hook | Status | `EvenGrid` | `RefinedGrid` |
+|---|---|---|---|
+| `domain_grid` | required | ✓ | ✓ |
+| `simulation_grid` | required | ✓ | ✓ |
 
 ### `AbstractInitialConditionsConfig`
 

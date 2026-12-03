@@ -94,8 +94,8 @@ The modules, in `include` order from `src/FjordSim.jl`:
    accessors, and `FjordConfig`.
 2. **Utils** (`src/Utils.jl`) — `progress` callback, `recursive_merge`, time-step helpers,
    `coverage_window`, `fjord_data_root`/`fjord_results_root`.
-3. **Grids** (`src/Grids.jl`) — `EvenGrid`, the `domain_grid`/`simulation_grid` hooks, and the edge
-   vocabulary (`LATERAL_EDGES`, `open_edges`).
+3. **Grids** (`src/Grids.jl`) — `EvenGrid`, `RefinedGrid`, the `domain_grid`/`simulation_grid`
+   hooks, and the edge vocabulary (`LATERAL_EDGES`, `open_edges`).
 4. **Plotting** (`src/Plotting.jl`) — one `plot_*` function per pipeline, dispatching on config
    supertypes, and the `plot_path` generic each pipeline adds a method to.
 5. **Bathymetry** (`src/Bathymetry/`) — `prepare_bathymetry` and the nine-stage

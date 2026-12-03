@@ -58,7 +58,7 @@ step whose config is `nothing` is a no-op. A setup naming a `run_config` must al
 
 | Field | Built-in config | Steps | Prepared file | Needed for |
 |---|---|---|---|---|
-| `grid_config` | `EvenGrid` | — | — | always |
+| `grid_config` | `EvenGrid`, `RefinedGrid` | — | — | always |
 | `bathymetry_config` | `DybdedataConfig` (Geonorge, sea), `NVELakeBathymetryConfig` (NVE, one lake) | `prepare_bathymetry` | `bathymetry.nc` | always: it *is* the model grid |
 | `forcing_config` | `NorKystConfig`, `NorKystHindcastConfig` | `download_forcing`, `prepare_forcing` | `forcing.nc` | `FromForcing` initial conditions |
 | `initial_state_config` | `NorKystInitialStateConfig`, `NorKystV3InitialStateConfig`, `TopazInitialStateConfig` | `download_initial_state`, `prepare_initial_state` | `initial_state.nc` | `FromInitialState` initial conditions |
@@ -107,6 +107,13 @@ A new data source is a new config type, not an edit to the pipeline: `docs/addin
 `EvenGrid` takes `size`, `halo`, `longitude`, `latitude`, `z_faces` and `float_type` (default
 `Float32`).
 
+`RefinedGrid` takes `halo`, `longitude`, `latitude`, `z_faces`, `float_type`, a `spacing` in metres,
+`refinements` (each a `Refinement` box with its own `spacing`) and `growth`, the largest ratio
+between neighbouring cells. Oceananigans stretches one axis at a time, so a box's columns are fine
+along the whole domain and its rows across it; the time step follows the smallest cell. A
+coefficient set for the coarse cells — a biharmonic ν above all, whose explicit limit goes as Δx⁴ —
+must be scaled to the fine ones (`oslofjorden_refined.jl`'s `grid_scaled_viscosity`).
+
 - **Float type.** Define `FT = Float32` (or `Float64`) once, give it to `EvenGrid(float_type = FT)`
   and to every model component that takes one — `WENO(FT)`, `WENOVectorInvariant(FT)`,
   `CATKEVerticalDiffusivity(FT; ...)`, `SeawaterBuoyancy(FT, ...)`, `TEOS10EquationOfState(FT)`,
@@ -135,7 +142,7 @@ optional smoothing stage off:
 | Field | Default | What it does |
 |---|---|---|
 | `geodatabase_file` | `GEONORGE_DYBDEDATA_GDB` | the national FileGDB, downloaded (4.5 GB) into `data_root` if missing |
-| `raw_resolution_factor` | `4` | native gridding resolution, as a multiple of the model resolution |
+| `raw_resolution_factor` | `4` | native gridding resolution, as a multiple of the model's smallest cell |
 | `padding_cells` | `0` | model-cell widths of soundings read around the box |
 | `include_contours`, `contour_stride` | `true`, `1` | use depth contours besides soundings |
 | `max_sounding_distance` | `Inf` | turn wet cells farther than this many metres from any sounding into land |

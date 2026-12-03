@@ -14,7 +14,8 @@
 
 It writes daily 3D snapshots, an hourly 4 m level, hourly sea level at the three tide gauges and an
 hourly section along the Drammensfjord. `oslofjorden_npzd.jl` adds an
-NPZD model to it. Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+NPZD model to it, and `oslofjorden_refined.jl` runs it with the Drøbak and Svelvik sills refined
+(below). Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
 
 ## Preparing and running it
 
@@ -168,6 +169,30 @@ of the gauged ones. `maximum_inflow_velocity` (1 mm/s) is a vertical Courant num
   25 °C in Glomma's salt wedge at 9 m.
 - **Shortwave.** With all of it in the 1 m top cell, summer cells reached 29–33 °C and 5–20 m was
   0.8–1.8 °C too cold. The blue-green band's 3 m comes from the fjord's 4–6 m Secchi depths.
+
+### The refined variant
+
+`oslofjorden_refined.jl` is aimed at the missed deep-water renewals (`KNOWN_ISSUES.md`): inflows
+cross the Drøbak crest undiluted, step off it into a deeper column and overturn it. A z-level grid
+carries dense water down a slope as a bottom current only where each cell drops at most one level
+(Δx × slope ≤ Δz) and the dense layer spans several levels (Winton, Hallberg & Gnanadesikan 1998).
+
+- **Refinement.** On the 160 m grid the bottom north of the Drøbak crest falls from 21 m to the
+  101 m hole at Hm4 over six cells, a slope of about 0.1; north of Svelvik's one-cell channel it
+  falls from 12 m to 85–115 m within two. Both boxes are 40 m cells, which a slope of 0.1 drops 4 m.
+  The grid is 538 × 900 × 51 cells, 2.2 times the 160 m grid's, but the time step follows the 39 m
+  cells. On the 40 m bathymetry the slopes are steeper, up to ~0.3 north of the Drøbak crest:
+  `scripts/plot_sill_slopes.jl` maps the faces that still drop two or more levels, 36 % of those
+  below 10 m in the Drøbak box and 19 % in Svelvik's, against ~60 % at 160 m.
+- **Levels.** 4 m from 14.5 to 130.5 m, the sills' depths down to the basins they renew; below,
+  growing by 1.2 a level to −467 m.
+- **Growth.** Neighbouring cells differ by at most 8.6 %.
+- **Biharmonic.** 9.4e3 m⁴/s on a 40 m cell has an explicit limit of 8.5 s, so ν₄ scales with the
+  fourth power of each cell's shorter side, damping the 2Δx mode in 72 min everywhere.
+- **Native grid.** `raw_resolution_factor = 2` against the 39 m cells is a 3428 × 5480 (20 m)
+  native grid.
+- **No downslope flow.** `DownslopeFlow` did not change the deep salinity at 160 m; here the
+  resolved slope is to carry the inflow.
 
 ### Output
 

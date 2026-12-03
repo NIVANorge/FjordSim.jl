@@ -5,7 +5,7 @@ using NCDatasets
 using Oceananigans
 using Oceananigans.Architectures: on_architecture
 using Oceananigans.Fields: interior
-using Oceananigans.Grids: x_domain, y_domain, inactive_node
+using Oceananigans.Grids: inactive_node, λnodes, φnodes
 
 using ..Configs:
     AbstractBathymetryConfig,
@@ -93,13 +93,14 @@ end
 """
     plot_axes(grid, Nx, Ny)
 
-Longitude and latitude cell coordinates spanning the domain of `grid`, for data of shape
-`(Nx, Ny)`. The shape is passed in rather than taken from `grid` because a staggered forcing
-variable carries one extra face row.
+Longitude and latitude coordinates of `grid`'s cells, for data of shape `(Nx, Ny)`: the centres, or
+the faces along an axis where the data has one more point than the grid has cells. The shape is
+passed in rather than taken from `grid` because a staggered forcing variable carries one extra face
+row.
 """
 function plot_axes(grid, Nx, Ny)
-    longitude = collect(range(x_domain(grid)[1], x_domain(grid)[2], length = Nx))
-    latitude = collect(range(y_domain(grid)[1], y_domain(grid)[2], length = Ny))
+    longitude = Array(Nx == size(grid, 1) ? λnodes(grid, Center()) : λnodes(grid, Face()))
+    latitude = Array(Ny == size(grid, 2) ? φnodes(grid, Center()) : φnodes(grid, Face()))
     return longitude, latitude
 end
 
@@ -274,8 +275,8 @@ function plot_rivers(grid, config::AbstractRiverConfig, river_file, mouths)
 
     Nx, Ny, Nz = size(grid)
     longitude, latitude = plot_axes(grid, Nx, Ny)
-    cell_width = step(range(first(longitude), last(longitude), length = Nx))
-    cell_height = step(range(first(latitude), last(latitude), length = Ny))
+    longitude_faces = Array(λnodes(grid, Face()))
+    latitude_faces = Array(φnodes(grid, Face()))
     water = [!inactive_node(i, j, Nz, grid, Center(), Center(), Center()) for i in 1:Nx, j in 1:Ny]
     river_color(n) = RIVER_PLOT_COLORS[mod1(n, length(RIVER_PLOT_COLORS))]
     label(mouth) = "$(mouth.location.id) $(mouth.location.name)"
@@ -304,8 +305,8 @@ function plot_rivers(grid, config::AbstractRiverConfig, river_file, mouths)
         for (n, mouth) in enumerate(mouths)
             cells = [
                 Rect2f(
-                    longitude[i] - cell_width / 2, latitude[j] - cell_height / 2,
-                    cell_width, cell_height,
+                    longitude_faces[i], latitude_faces[j],
+                    longitude_faces[i + 1] - longitude_faces[i], latitude_faces[j + 1] - latitude_faces[j],
                 ) for (i, j) in mouth.columns
             ]
             poly!(map_axis, cells; color = river_color(n))

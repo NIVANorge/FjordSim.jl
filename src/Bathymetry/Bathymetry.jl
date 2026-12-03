@@ -12,7 +12,7 @@ using NumericalEarth
 using Oceananigans
 using Oceananigans.Architectures: on_architecture
 using Oceananigans.Fields: interior
-using Oceananigans.Grids: x_domain, y_domain, znodes
+using Oceananigans.Grids: znodes, λnodes, φnodes
 using Printf: @printf
 using Statistics: mean, median
 
@@ -253,8 +253,10 @@ function write_bathymetry_file(filepath::String, target_grid, bottom_height)
     isdir(dirname(filepath)) || mkpath(dirname(filepath))
 
     Nx, Ny, _ = size(target_grid)
-    longitude = center_coordinates(x_domain(target_grid), Nx)
-    latitude = center_coordinates(y_domain(target_grid), Ny)
+    longitude = Array(λnodes(target_grid, Center()))
+    latitude = Array(φnodes(target_grid, Center()))
+    longitude_faces = Array(λnodes(target_grid, Face()))
+    latitude_faces = Array(φnodes(target_grid, Face()))
     z_faces = vertical_faces(target_grid)
 
     cpu_bottom_height = on_architecture(CPU(), bottom_height)
@@ -266,15 +268,21 @@ function write_bathymetry_file(filepath::String, target_grid, bottom_height)
     try
         defDim(ds, "lon", Nx)
         defDim(ds, "lat", Ny)
+        defDim(ds, "lonf", Nx + 1)
+        defDim(ds, "latf", Ny + 1)
         defDim(ds, "zf", length(z_faces))
 
         longitude_variable = defVar(ds, "lon", Float64, ("lon",))
         latitude_variable = defVar(ds, "lat", Float64, ("lat",))
+        longitude_faces_variable = defVar(ds, "lon_faces", Float64, ("lonf",))
+        latitude_faces_variable = defVar(ds, "lat_faces", Float64, ("latf",))
         z_faces_variable = defVar(ds, "z_faces", Float64, ("zf",))
         bottom_height_variable = defVar(ds, "h", BATHYMETRY_ELTYPE, ("lon", "lat"))
 
         longitude_variable[:] = longitude
         latitude_variable[:] = latitude
+        longitude_faces_variable[:] = longitude_faces
+        latitude_faces_variable[:] = latitude_faces
         z_faces_variable[:] = z_faces
         bottom_height_variable[:, :] = h
     finally
@@ -416,14 +424,13 @@ function smooth_bathymetry_gaps!(
 
     if preserve_sills
         target = bottom_height.grid
-        longitude = center_coordinates(x_domain(target), size(h, 1))
-        latitude = center_coordinates(y_domain(target), size(h, 2))
-        h = preserve_sill_depths(h, longitude, latitude, native)
+        h = preserve_sill_depths(h, Array(λnodes(target, Face())), Array(φnodes(target, Face())), native)
     end
 
     if !isempty(depth_caps)
         before = copy(h)
-        h = cap_depths(h, x_domain(bottom_height.grid), y_domain(bottom_height.grid), depth_caps)
+        target = bottom_height.grid
+        h = cap_depths(h, Array(λnodes(target, Face())), Array(φnodes(target, Face())), depth_caps)
         @info "Raised $(count(h .!= before)) cells to the depth of a structure across them"
     end
 
@@ -759,11 +766,11 @@ function steepest_slope(depth)
 end
 
 """
-    preserve_sill_depths(h, longitude, latitude, native)
+    preserve_sill_depths(h, longitude_faces, latitude_faces, native)
 
 Deepen the fewest cells needed for every pair of basins `h` resolves to be connected at least as
-deep as `native` connects them, and return the result. `h` is the bottom height on cells centred at
-`longitude` × `latitude`; `native` is the source before regridding, a `(; longitude, latitude, h)`
+deep as `native` connects them, and return the result. `h` is the bottom height on cells bounded by
+`longitude_faces` × `latitude_faces`; `native` is the source before regridding, a `(; longitude, latitude, h)`
 named tuple as `native_bathymetry` reads it.
 
 Regridding averages a channel with its flanks, so a strait narrower than a cell comes out as
@@ -783,8 +790,8 @@ ever made deeper than the deepest source water inside it, and no land changes.
 
 The stage only ever deepens. A connection the regrid made *deeper* than the source's is left alone.
 """
-function preserve_sill_depths(h, longitude, latitude, native)
-    cell = target_cells(longitude, latitude, native.longitude, native.latitude)
+function preserve_sill_depths(h, longitude_faces, latitude_faces, native)
+    cell = target_cells(longitude_faces, latitude_faces, native.longitude, native.latitude)
 
     deepest = zeros(eltype(h), size(h))
     for p in eachindex(native.h)
@@ -823,15 +830,15 @@ end
 DepthCap(; longitude, latitude, depth) = DepthCap(longitude, latitude, depth)
 
 """
-    cap_depths(h, x_domain, y_domain, caps)
+    cap_depths(h, longitude_faces, latitude_faces, caps)
 
-`h` with every wet cell crossed by a `DepthCap` raised to no deeper than its depth, on a regular
-grid spanning `x_domain` × `y_domain` in degrees. Each segment is sampled at a quarter of the
-smaller cell step, so no cell it passes through is skipped.
+`h` with every wet cell crossed by a `DepthCap` raised to no deeper than its depth, on cells bounded
+by `longitude_faces` × `latitude_faces` in degrees. Each segment is sampled at a quarter of the
+smallest cell, so no cell it passes through is skipped.
 """
-function cap_depths(h, x_domain, y_domain, caps)
+function cap_depths(h, longitude_faces, latitude_faces, caps)
     Nx, Ny = size(h)
-    Δλ, Δφ = domain_step(x_domain, Nx), domain_step(y_domain, Ny)
+    Δλ, Δφ = minimum(diff(longitude_faces)), minimum(diff(latitude_faces))
     capped = copy(h)
 
     for cap in caps, n in 1:(length(cap.longitude) - 1)
@@ -839,8 +846,8 @@ function cap_depths(h, x_domain, y_domain, caps)
         λ₂, φ₂ = cap.longitude[n + 1], cap.latitude[n + 1]
         samples = max(2, ceil(Int, 4 * max(abs(λ₂ - λ₁) / Δλ, abs(φ₂ - φ₁) / Δφ)) + 1)
         for s in range(0, 1; length = samples)
-            i = floor(Int, (λ₁ + s * (λ₂ - λ₁) - x_domain[1]) / Δλ) + 1
-            j = floor(Int, (φ₁ + s * (φ₂ - φ₁) - y_domain[1]) / Δφ) + 1
+            i = searchsortedlast(longitude_faces, λ₁ + s * (λ₂ - λ₁))
+            j = searchsortedlast(latitude_faces, φ₁ + s * (φ₂ - φ₁))
             (1 <= i <= Nx && 1 <= j <= Ny && capped[i, j] < 0) || continue
             capped[i, j] = max(capped[i, j], -cap.depth)
         end
@@ -850,21 +857,19 @@ function cap_depths(h, x_domain, y_domain, caps)
 end
 
 """
-    target_cells(longitude, latitude, native_longitude, native_latitude)
+    target_cells(longitude_faces, latitude_faces, native_longitude, native_latitude)
 
 The linear index of the target cell containing each native cell centre, or `0` outside the target
-domain, for a target grid with regularly spaced centres `longitude` × `latitude`.
+domain, for a target grid bounded by `longitude_faces` × `latitude_faces`.
 """
-function target_cells(longitude, latitude, native_longitude, native_latitude)
-    Nx, Ny = length(longitude), length(latitude)
-    Δλ = (longitude[end] - longitude[1]) / (Nx - 1)
-    Δφ = (latitude[end] - latitude[1]) / (Ny - 1)
+function target_cells(longitude_faces, latitude_faces, native_longitude, native_latitude)
+    Nx, Ny = length(longitude_faces) - 1, length(latitude_faces) - 1
     linear = LinearIndices((Nx, Ny))
 
     cell = zeros(Int, length(native_longitude), length(native_latitude))
     for (j, φ) in enumerate(native_latitude), (i, λ) in enumerate(native_longitude)
-        I = floor(Int, (λ - longitude[1]) / Δλ + 1 // 2) + 1
-        J = floor(Int, (φ - latitude[1]) / Δφ + 1 // 2) + 1
+        I = searchsortedlast(longitude_faces, λ)
+        J = searchsortedlast(latitude_faces, φ)
         (1 <= I <= Nx && 1 <= J <= Ny) && (cell[i, j] = linear[I, J])
     end
 
@@ -1407,13 +1412,6 @@ deepest face and appended one above the surface.
 """
 vertical_faces(grid) = collect(znodes(grid, Face()))
 
-function expand_domain(domain, N, padding_cells)
-    delta = domain_step(domain, N)
-    lower = domain[1] - padding_cells * delta
-    upper = domain[2] + padding_cells * delta
-    return (lower, upper)
-end
-
 # --- Raw bathymetry shared by the sources ---
 #
 # A source's `bathymetry_dataset` grids its own samples into a regional raw NetCDF on a regular
@@ -1524,23 +1522,28 @@ end
     native_extent!(config, target_grid)
 
 Store on `config` the raw dataset's region for `target_grid`: `longitude` and `latitude` padded by
-`config.padding_cells` model cells, and a `size` `config.raw_resolution_factor` times finer than the
-model grid. Returns `config`.
+`config.padding_cells` of the model's largest cells, and a regular `size` whose cells are
+`config.raw_resolution_factor` times finer than the model's smallest cell. Returns `config`.
 """
 function native_extent!(config, target_grid)
     config.raw_resolution_factor >= 1 || throw(ArgumentError("raw_resolution_factor must be >= 1"))
     config.padding_cells >= 0 || throw(ArgumentError("padding_cells must be >= 0"))
 
-    Nx, Ny, _ = size(target_grid)
-    config.longitude = expand_domain(x_domain(target_grid), Nx, config.padding_cells)
-    config.latitude = expand_domain(y_domain(target_grid), Ny, config.padding_cells)
-    config.size = (
-        max(config.raw_resolution_factor * (Nx + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
-        max(config.raw_resolution_factor * (Ny + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
-        1,
-    )
+    longitude_faces = Array(λnodes(target_grid, Face()))
+    latitude_faces = Array(φnodes(target_grid, Face()))
+    config.longitude = padded_extent(longitude_faces, config.padding_cells)
+    config.latitude = padded_extent(latitude_faces, config.padding_cells)
+    native_cells(extent, faces) =
+        max(config.raw_resolution_factor * round(Int, (extent[2] - extent[1]) / minimum(diff(faces))),
+            MIN_NATIVE_BATHYMETRY_SIZE)
+    config.size = (native_cells(config.longitude, longitude_faces), native_cells(config.latitude, latitude_faces), 1)
 
     return config
+end
+
+function padded_extent(faces, padding_cells)
+    padding = padding_cells * maximum(diff(faces))
+    return (first(faces) - padding, last(faces) + padding)
 end
 
 function write_raw_bathymetry(path, longitude_centers, latitude_centers, z_data)

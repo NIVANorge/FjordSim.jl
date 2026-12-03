@@ -23,6 +23,8 @@ export
     validate_simulation,
     # built-in sources
     EvenGrid,
+    RefinedGrid,
+    Refinement,
     DybdedataConfig,
     DepthCap,
     NVELakeBathymetryConfig,

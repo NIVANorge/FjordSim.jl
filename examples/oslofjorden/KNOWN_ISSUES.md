@@ -33,8 +33,10 @@ On the samples NorKyst v3 160 m has, FjordSim's are 2.02 g/kg and 1.42 °C, NorK
   cells, 16–26 m per cell. A z-level grid carries dense water down a slope as a bottom current only
   where each cell drops at most one level (Δx × slope ≤ Δz) and the dense layer spans several levels
   (Winton, Hallberg & Gnanadesikan 1998): about 40 m horizontally with the present levels, 10–20 m
-  with 2 m levels. At 40 m the whole domain costs about 60 times as much; refining only around the
-  sill needs a grid config other than `EvenGrid`, and a local sill model could reach 10–20 m. Finer
+  with 2 m levels. At 40 m the whole domain costs about 60 times as much; `oslofjorden_refined.jl`
+  refines only the Drøbak and Svelvik sills to 40 m with 4 m levels (not yet run), where 36 % and
+  19 % of the faces below 10 m still drop two or more levels, and a local sill model could reach
+  10–20 m. Finer
   z-levels alone would still overturn at every step. `DownslopeFlow` does not
   help at 160 m: with it, S below 30 m in February–March 2025 is the same as without (mean difference
   0.001 g/kg), and its return flow dilutes the crest cell by up to 1 g/kg. The current still carries

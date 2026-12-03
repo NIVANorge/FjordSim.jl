@@ -1,6 +1,6 @@
 module Grids
 
-export EvenGrid
+export EvenGrid, RefinedGrid, Refinement
 
 using Oceananigans
 using Oceananigans.BoundaryConditions: fill_halo_regions!
@@ -159,6 +159,128 @@ function LatitudeLongitudeGrid(architecture, config::EvenGrid)
 end
 
 """
+    Refinement(; longitude, latitude, spacing)
+
+A box of `longitude` × `latitude` (degrees) that a `RefinedGrid` resolves with cells of `spacing`
+metres.
+"""
+Base.@kwdef struct Refinement
+    longitude::NTuple{2,Float64}
+    latitude::NTuple{2,Float64}
+    spacing::Float64
+end
+
+"""
+    RefinedGrid
+
+Configuration for a `LatitudeLongitudeGrid` of `spacing`-metre cells, refined inside each of
+`refinements`.
+
+Oceananigans stretches a `LatitudeLongitudeGrid` one axis at a time, so a refinement's columns are
+fine along the whole domain and its rows across the whole domain. Away from a refinement the
+spacing grows by at most `growth` from one cell to the next (`refined_faces`). The time step
+follows the smallest cell, so it costs more than the cells added.
+
+# Fields
+- `halo`: `(Hx, Hy, Hz)` number of halo cells.
+- `longitude`: `(west, east)` longitude bounds in degrees.
+- `latitude`: `(south, north)` latitude bounds in degrees.
+- `z_faces`: Vertical face coordinates in increasing order (bottom to top).
+- `spacing`: The cell size outside the refinements, in metres at the domain's middle latitude.
+- `refinements`: The `Refinement`s.
+- `growth`: The largest ratio between neighbouring cells' sizes.
+- `float_type`: As `EvenGrid`'s.
+"""
+Base.@kwdef struct RefinedGrid <: AbstractGridConfig
+    halo::NTuple{3,Int}
+    longitude::NTuple{2,Float64}
+    latitude::NTuple{2,Float64}
+    z_faces::Vector{Float64}
+    spacing::Float64
+    refinements::Vector{Refinement}
+    growth::Float64
+    float_type::DataType = Float32
+end
+
+"""
+    refined_faces(bounds, spacing, zones, growth, metres_per_degree)
+
+The faces, in degrees, of one axis spanning `bounds`: cells of `spacing` metres, and of a zone's
+spacing inside each `(lower, upper, spacing)` of `zones` (degrees, degrees, metres). Outside a zone
+the target size grows linearly with the distance from it, at `growth - 1` metres per metre, which
+makes neighbouring cells differ by a ratio of about `growth`. The faces are then stretched uniformly
+so the last one lands on `bounds[2]`.
+"""
+function refined_faces(bounds, spacing, zones, growth, metres_per_degree)
+    growth > 1 || throw(ArgumentError("growth must exceed 1, got $growth"))
+    distance(x, lower, upper) = max(lower - x, x - upper, 0) * metres_per_degree
+    target(x) = minimum(
+        (zone_spacing + (growth - 1) * distance(x, lower, upper) for (lower, upper, zone_spacing) in zones);
+        init = spacing,
+    )
+
+    faces = [bounds[1]]
+    while faces[end] < bounds[2]
+        x = faces[end]
+        Δ = target(x)
+        Δ = target(x + Δ / metres_per_degree / 2)
+        push!(faces, x + Δ / metres_per_degree)
+    end
+
+    # Drop the overshooting face when that stretches the cells less than keeping it shrinks them.
+    width = bounds[2] - bounds[1]
+    overshoot = faces[end] - bounds[2]
+    length(faces) > 2 && overshoot > (faces[end] - faces[end - 1]) / 2 && pop!(faces)
+    faces = bounds[1] .+ (faces .- bounds[1]) .* (width / (faces[end] - bounds[1]))
+    faces[end] = bounds[2]
+    return faces
+end
+
+"""
+    horizontal_faces(config::RefinedGrid)
+
+The longitude and latitude faces of a `RefinedGrid`, in degrees.
+"""
+function horizontal_faces(config::RefinedGrid)
+    metres_per_degree = Oceananigans.defaults.planet_radius * π / 180
+    middle_latitude = sum(config.latitude) / 2
+    longitude_zones = [(r.longitude..., r.spacing) for r in config.refinements]
+    latitude_zones = [(r.latitude..., r.spacing) for r in config.refinements]
+    longitude = refined_faces(
+        config.longitude, config.spacing, longitude_zones, config.growth,
+        metres_per_degree * cosd(middle_latitude),
+    )
+    latitude = refined_faces(config.latitude, config.spacing, latitude_zones, config.growth, metres_per_degree)
+    return longitude, latitude
+end
+
+"""
+    domain_grid(config::RefinedGrid, architecture)
+
+The `LatitudeLongitudeGrid` a `RefinedGrid` describes.
+"""
+function domain_grid(config::RefinedGrid, architecture)
+    longitude, latitude = horizontal_faces(config)
+    return LatitudeLongitudeGrid(
+        architecture;
+        size      = (length(longitude) - 1, length(latitude) - 1, length(config.z_faces) - 1),
+        halo      = config.halo,
+        longitude = longitude,
+        latitude  = latitude,
+        z         = config.z_faces,
+    )
+end
+
+"""
+    simulation_grid(config::RefinedGrid, bathymetry_file, architecture)
+
+The `ImmersedBoundaryGrid` a `RefinedGrid` runs on, on the faces the bathymetry file was written
+with.
+"""
+simulation_grid(config::RefinedGrid, bathymetry_file, architecture) =
+    ImmersedBoundaryGrid(bathymetry_file, architecture, config.halo, config.float_type)
+
+"""
         ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceananigans.defaults.FloatType)
 
 Construct an immersed-boundary `LatitudeLongitudeGrid` with float type `FT` from a bathymetry NetCDF
@@ -173,6 +295,8 @@ The preferred input file layout is:
 - variables:
     - `lon(lon)`: longitude center coordinates
     - `lat(lat)`: latitude center coordinates
+    - `lon_faces(lonf)`, `lat_faces(latf)`: horizontal face coordinates, length `Nx + 1` and
+      `Ny + 1`; optional, and required for a grid whose cells are not evenly spaced
     - `z_faces(zf)`: vertical face coordinates
     - `h(lon, lat)`: 2D bathymetry stored on horizontal cell centers
 
@@ -214,7 +338,10 @@ function ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceanan
 
     Nx, Ny = size(bottom_height)
 
-    if length(lon_centers) == Nx && length(lat_centers) == Ny
+    if haskey(ds, "lon_faces")
+        longitude = ds["lon_faces"][:]
+        latitude = ds["lat_faces"][:]
+    elseif length(lon_centers) == Nx && length(lat_centers) == Ny
         longitude = compute_faces(lon_centers)
         latitude = compute_faces(lat_centers)
     elseif length(lat_centers) == Nx && length(lon_centers) == Ny

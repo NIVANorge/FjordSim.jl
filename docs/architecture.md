@@ -105,6 +105,11 @@ names state a result type a rectilinear or curvilinear config could not honour. 
 `target_grid`, which is a parameter name throughout the pipelines and would be shadowed. The loader
 still accepts legacy bathymetry files with positive depths or swapped axes.
 
+`RefinedGrid`'s faces are not evenly spaced, so `bathymetry.nc` stores them (`lon_faces`,
+`lat_faces`) and the loader reads them; a file without them is evenly spaced, and the loader infers
+its faces from the centres. Everything else locates a cell through the grid's own nodes and faces,
+never through the domain bounds and a cell count.
+
 Included right after `Utils`, before every pipeline: `Bathymetry`, `Atmospheres`, `Forcing`, `Rivers`
 and `BoundaryData` all build their target grid with `domain_grid`.
 

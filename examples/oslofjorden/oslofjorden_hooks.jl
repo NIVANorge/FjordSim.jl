@@ -1,14 +1,17 @@
 # The Oslofjord setup's own config types and hooks, included by `oslofjorden.jl`: the boundary
-# tide and salinity corrections and the cast-corrected initial state. Why each exists: README.md.
+# tide and salinity corrections, the cast-corrected initial state and the downslope flow with the
+# mixing recomputed. Why each exists: README.md.
 
-using FjordSim: BoundaryData, Grids, InitialState, Plotting
-using FjordSim.Configs: AbstractBoundaryDataConfig, AbstractInitialStateConfig,
-    AbstractObservationConfig
+using FjordSim: BoundaryData, Downslope, Grids, InitialState, Plotting, Simulations
+using FjordSim.Configs: AbstractBoundaryDataConfig, AbstractCallbackConfig, AbstractInitialStateConfig,
+    AbstractObservationConfig, AbstractRunConfig
 using FjordSim.Observations: fetch_observations, observation_series, observation_stations
 using FjordSim.Validation: TIDAL_CONSTITUENTS
 using Dates: Date, DateTime, Dates, Day, Hour
 using LinearAlgebra: qr
 using NCDatasets: NCDataset
+using Oceananigans: Callback, IterationInterval
+using Oceananigans.TimeSteppers: update_state!
 using Printf: @sprintf
 using Statistics: mean, median
 
@@ -591,4 +594,40 @@ function correct_basin_water!(path, edges, config::CastCorrectedInitialState, da
         end
     end
     return path
+end
+
+# --- The downslope flow -----------------------------------------------------------------------
+#
+# The model computes CATKE's diffusivities at the end of each step, before any callback, so the
+# next step mixes with diffusivities from the column the inflow made unstable (KNOWN_ISSUES.md).
+
+"""
+    DownslopeFlowWithStateUpdate(downslope)
+
+`downslope`, a `DownslopeFlow`, followed by the ocean model's `update_state!`, so the next step
+mixes with CATKE's diffusivities from the column the downslope flow left rather than from the one
+before it. It takes `downslope`'s name.
+"""
+struct DownslopeFlowWithStateUpdate{D <: DownslopeFlow} <: AbstractCallbackConfig
+    name::Symbol
+    downslope::D
+end
+
+DownslopeFlowWithStateUpdate(downslope::DownslopeFlow) = DownslopeFlowWithStateUpdate(downslope.name, downslope)
+
+function Simulations.attach_callback!(
+    simulation,
+    callback::DownslopeFlowWithStateUpdate,
+    config::AbstractRunConfig,
+)
+    (; tracers, friction_timescale) = callback.downslope
+    ocean_model = simulation.model.ocean.model
+    step = Downslope.DownslopeStep(ocean_model, tracers, friction_timescale)
+    function downslope_step_with_state_update!(simulation)
+        step(simulation)
+        update_state!(ocean_model)
+        return nothing
+    end
+    simulation.callbacks[callback.name] = Callback(downslope_step_with_state_update!, IterationInterval(1))
+    return simulation
 end

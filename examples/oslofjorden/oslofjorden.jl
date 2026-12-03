@@ -468,11 +468,12 @@ FjordConfig(
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
-        # The downslope flow takes dense water over the Drøbak sill down the slope to its own level
-        # rather than letting it convect (README.md).
         callbacks = (
             ProgressCallback(name = :progress, interval = 1hour, report = progress),
-            DownslopeFlow(name = :downslope, tracers = (:T, :S), friction_timescale = 1000),
+            # Test: the downslope flow with CATKE's mixing recomputed after it (KNOWN_ISSUES.md).
+            DownslopeFlowWithStateUpdate(
+                DownslopeFlow(name = :downslope, tracers = (:T, :S), friction_timescale = 1000),
+            ),
         ),
         time_stepping = AdaptiveTimeStep(
             initial_time_step    = 1second,

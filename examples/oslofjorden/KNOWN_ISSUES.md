@@ -29,8 +29,22 @@ On the samples NorKyst v3 160 m has, FjordSim's are 2.02 g/kg and 1.42 °C, NorK
   1e-7 to 1e-3 m²/s² with no shear, and the column from 36 to 99 m turns uniform within a day; Fl1
   below 50 m follows. The casts show the inflow as a bottom current under a stratified column.
   NorKyst and NorFjords follow the seabed with their levels, and NorKyst v3 160 m's inner basins are
-  only 50–70 m deep. Finer z-levels would still overturn at every step; a downslope-flow
-  parameterization would target it. The bathymetry adds a deeper route: the sill's east channel is
+  only 50–70 m deep. North of the crest (21 m) the bottom falls to the 101 m hole over about six
+  cells, 16–26 m per cell. A z-level grid carries dense water down a slope as a bottom current only
+  where each cell drops at most one level (Δx × slope ≤ Δz) and the dense layer spans several levels
+  (Winton, Hallberg & Gnanadesikan 1998): about 40 m horizontally with the present levels, 10–20 m
+  with 2 m levels. At 40 m the whole domain costs about 60 times as much; refining only around the
+  sill needs a grid config other than `EvenGrid`, and a local sill model could reach 10–20 m. Finer
+  z-levels alone would still overturn at every step. `DownslopeFlow` does not
+  help at 160 m: with it, S below 30 m in February–March 2025 is the same as without (mean difference
+  0.001 g/kg), and its return flow dilutes the crest cell by up to 1 g/kg. The current still carries
+  part of the inflow into the deeper column at the crest's level, CATKE's diffusivities are computed
+  from that unstable column before any callback runs, and the next step mixes the column whatever
+  depth the callback moved the salt to. Moving unstable water below 20 m to its neutral level after each
+  step changed S by at most 0.08 g/kg: CATKE mixes the column within the step. With the boundary
+  corrected to the FerryBox, the Inner Oslofjord at 20–50 m is 0.9 g/kg too fresh from November 2024
+  and below 50 m 0.7–1.0 g/kg by spring 2025; without the correction, too salty water at sill depth
+  outside (Im2, 15–25 m, +4.7 g/kg in October 2024) had masked the dilution. The bathymetry adds a deeper route: the sill's east channel is
   21 m (about 20 m real), but the west channel, which the Drøbak jetty closes to about 6 m, is open at
   23.5 m. In March–May 2026 the water below 50 m is 1.9–2.3 °C too cold (NorKyst v3 160 m
   1.5–2.1 °C); NorKyst v3 800 m, the boundary source, has the same error near the boundary.

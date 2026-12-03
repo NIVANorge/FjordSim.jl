@@ -168,10 +168,6 @@ of the gauged ones. `maximum_inflow_velocity` (1 mm/s) is a vertical Courant num
   25 °C in Glomma's salt wedge at 9 m.
 - **Shortwave.** With all of it in the 1 m top cell, summer cells reached 29–33 °C and 5–20 m was
   0.8–1.8 °C too cold. The blue-green band's 3 m comes from the fjord's 4–6 m Secchi depths.
-- **Downslope flow.** Each inflow pulse over the Drøbak sill in winter 2026 landed on lighter water
-  in the next column and CATKE overturned it, so the February renewal arrived 0.85 kg/m³ too light at
-  Hm4. A friction timescale of 1000 s gives 0.5 m/s for the sill water's 0.4 kg/m³ excess on the
-  sound's 0.13 slope, which the scheme's cap limits to 0.22 m/s at the 3-minute step.
 
 ### Output
 

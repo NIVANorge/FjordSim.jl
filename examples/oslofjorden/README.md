@@ -193,6 +193,14 @@ carries dense water down a slope as a bottom current only where each cell drops 
   native grid.
 - **No downslope flow.** `DownslopeFlow` did not change the deep salinity at 160 m; here the
   resolved slope is to carry the inflow.
+- **Period.** 15 December 2025 – 1 March 2026, the inflow pulses of 4–14 January, 28 January –
+  2 February and 10–15 February, from the NorKyst state and NIVA casts of 15 December: the 160 m
+  run's inner fjord is about 1 g/kg too fresh by then, and three weeks lets the cast-corrected start
+  settle before the first pulse.
+- **Salinity cap.** In December 2025 Norkyst-v3's 160 m nest holds 37.4–37.8 g/kg at 200 m in the
+  trough between Horten and Moss (421 nodes, 1 December – 1 January), where its 800 m parent does
+  not reach and is 35.3 at most elsewhere at 200 m; its temperature there, 7.5–8.0 °C, is plausible.
+  `SalinityCappedInitialState` clips the initial state's S to 35.3 g/kg.
 
 ### Output
 

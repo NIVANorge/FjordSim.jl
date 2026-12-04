@@ -2,11 +2,12 @@
 # levels from 14.5 to 130.5 m, so the dense inflows over the sills can run down the slopes beyond
 # them as a bottom current instead of overturning the next column (KNOWN_ISSUES.md, README.md).
 #
-# Everything else is `oslofjorden.jl`'s. Its downloads are read from its data root, over the same box
-# and period; the prepared files and the NVE caches go to this file's own (`docs/setups.md`, Paths).
-# So the steps to run for this file are `prepare_bathymetry`, `prepare_initial_state`, `add_rivers`,
-# `prepare_boundary_data` and `prepare_atmosphere`, with `oslofjorden` staged on a cloud VM
-# (`--stage oslofjorden --stage-all`, gcp/README.md).
+# Everything else is `oslofjorden.jl`'s but the run's period. Its downloads are read from its data
+# root, over the same box and period; the prepared files, the NVE caches and the initial state's
+# downloads, for this file's own start, go to this file's root (`docs/setups.md`, Paths). So the
+# steps to run for this file are `prepare_bathymetry`, `download_initial_state`,
+# `prepare_initial_state`, `add_rivers`, `prepare_boundary_data` and `prepare_atmosphere`, with
+# `oslofjorden` staged on a cloud VM (`--stage oslofjorden --stage-all`, gcp/README.md).
 
 using FjordSim
 using Oceananigans: CATKEVerticalDiffusivity
@@ -27,7 +28,7 @@ Oceananigans' discrete form, as `Simulations.sponge_viscosity`.
 end
 
 # `include` evaluates `oslofjorden.jl` afresh, so changing its configs changes nothing shared. It
-# also defines `FT`, `start_date` and `stop_date`, used below.
+# also defines `FT`, used below.
 base = include("oslofjorden.jl")
 shared_root = fjord_data_root("oslofjorden")
 data_root = fjord_data_root("oslofjorden_refined")
@@ -67,10 +68,35 @@ bathymetry.geodatabase_file = joinpath(shared_root, bathymetry.geodatabase_file)
 # A 20 m native grid, two samples across each refined cell.
 bathymetry.raw_resolution_factor = 2
 
-# Its casts are downloads, and stay in `oslofjorden.jl`'s root.
-initial_state = base.initial_state_config
-initial_state.source.data_root = data_root
-initial_state.source.output_directory = joinpath(shared_root, initial_state.source.output_directory)
+# The run covers the inflows of January and February 2026 (KNOWN_ISSUES.md), from a fresh state
+# that has settled before the first one on 4 January.
+start_date = DateTime(2025, 12, 15)
+stop_date = DateTime(2026, 3, 1)
+
+# `oslofjorden.jl`'s initial state on this run's start, its NorKyst day and casts in this file's
+# root: a cast download rewrites its whole directory.
+base_initial_state = base.initial_state_config
+initial_source = base_initial_state.source
+initial_source.data_root = data_root
+initial_source.start_date = start_date
+base_casts = base_initial_state.casts
+initial_state = SalinityCappedInitialState(
+    CastCorrectedInitialState(
+        initial_source,
+        VannmiljoObservations(
+            data_root        = data_root,
+            output_directory = base_casts.output_directory,
+            start_date       = start_date - base_initial_state.maximum_cast_offset,
+            stop_date        = start_date + base_initial_state.maximum_cast_offset,
+            contractors      = base_casts.contractors,
+            stations         = base_casts.stations,
+        ),
+        base_initial_state.maximum_cast_offset,
+        base_initial_state.deep_only,
+    ),
+    # The 800 m parent's saltiest water at 200 m in the box on the start day (README.md).
+    35.3,
+)
 
 rivers = base.river_config
 rivers.data_root = data_root

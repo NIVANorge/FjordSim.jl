@@ -596,6 +596,43 @@ function correct_basin_water!(path, edges, config::CastCorrectedInitialState, da
     return path
 end
 
+"""
+    SalinityCappedInitialState(source, maximum_salinity)
+
+`source`'s initial state with S clipped to `maximum_salinity`. Every hook but the preparation is
+`source`'s. Made for Norkyst-v3's 160 m nest, whose deep trough between Horten and Moss holds
+water near 37.6 g/kg at 200 m in December 2025 (README.md).
+"""
+struct SalinityCappedInitialState{C <: AbstractInitialStateConfig} <: AbstractInitialStateConfig
+    source::C
+    maximum_salinity::Float64
+end
+
+InitialState.initial_state_path(config::SalinityCappedInitialState) =
+    InitialState.initial_state_path(config.source)
+InitialState.initial_state_directory(config::SalinityCappedInitialState) =
+    InitialState.initial_state_directory(config.source)
+InitialState.initial_state_date(config::SalinityCappedInitialState) =
+    InitialState.initial_state_date(config.source)
+InitialState.fetch_initial_state(target_grid, config::SalinityCappedInitialState, date) =
+    InitialState.fetch_initial_state(target_grid, config.source, date)
+
+function InitialState.regrid_initial_state(
+    target_grid,
+    config::SalinityCappedInitialState,
+    date;
+    edges = nothing,
+)
+    result = InitialState.regrid_initial_state(target_grid, config.source, date; edges)
+    NCDataset(result.output_file, "a") do ds
+        S = ds["S"][:, :, :, 1]
+        capped = count(s -> !ismissing(s) && s > config.maximum_salinity, S)
+        ds["S"][:, :, :, 1] = map(s -> ismissing(s) ? s : min(s, config.maximum_salinity), S)
+        @info "Salinity capped at $(config.maximum_salinity) g/kg in $capped cells"
+    end
+    return result
+end
+
 # --- The downslope flow -----------------------------------------------------------------------
 #
 # The model computes CATKE's diffusivities at the end of each step, before any callback, so the

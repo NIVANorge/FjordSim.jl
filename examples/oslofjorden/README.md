@@ -87,8 +87,11 @@ Measured on this box at 193 m against the NIVA casts of 2014–15, unless stated
 
   A ~97 m native grid holds Svelvik at 8.5 m, a ~48 m one at 11.3 m, which `preserve_sills` carries
   onto the model grid. The slope limit 0.25 cost 34 m at Fl1 and 24 m at Hm4, 0.5 costs 8 and 4.
-- **The Drøbak jetty** (1874–79, Søndre Kaholmen to Hurum) is capped at 6 m along the line of 1–2 m
-  soundings. Without it the sound's deepest crossing is 23.5 m through the channel it closes; with
+- **The Drøbak jetty** (1874–79, Søndre Kaholmen to Hurum) is capped at 2 m along the line of 1–2 m
+  soundings. Den norske los 2A gives a ~1 m ridge with two openings narrower than a cell: 4 m deep and
+  50 m wide at Hurum, ~8 m south of Søndre Kaholmen; 2 m gives the wall about its real cross-section.
+  At 6 m, about 900 m³/s of 27–29 g/kg surface water crossed its east side into the east channel
+  beside the crest on the January 2026 inflow days, diluting the inflow. Without it the sound's deepest crossing is 23.5 m through the channel it closes; with
   it the sill is the 21 m east channel (real ~20 m).
 - **Islands** are all kept: flooding them added no open channel and removed Kaholmen.
 - **`max_sounding_distance`** removes two places the FileGDB has no data for, which the gridding

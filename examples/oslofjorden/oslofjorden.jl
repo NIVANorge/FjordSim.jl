@@ -242,10 +242,11 @@ FjordConfig(
         max_slope_factor      = 0.5,
         # Regridding took Svelvik to 5.6 m against 11 m real.
         preserve_sills        = true,
-        # The Drøbak jetty, whose ~6 m openings the grid cannot hold. Without it the sill is the
-        # 23.5 m channel the jetty closes rather than the 21 m east channel.
+        # The Drøbak jetty, a ~1 m ridge whose 4 m and ~8 m openings are narrower than a cell: 2 m
+        # passes its cross-section. Without it the sill is the 23.5 m channel the jetty closes
+        # rather than the 21 m east channel.
         depth_caps            = [
-            DepthCap(longitude = [10.6096, 10.6100, 10.6005], latitude = [59.6725, 59.6648, 59.6641], depth = 6.0),
+            DepthCap(longitude = [10.6096, 10.6100, 10.6005], latitude = [59.6725, 59.6648, 59.6641], depth = 2.0),
         ],
         # Walled-off cells in the boundary row sat below −1.5 °C.
         raise_boundary_pockets = true,

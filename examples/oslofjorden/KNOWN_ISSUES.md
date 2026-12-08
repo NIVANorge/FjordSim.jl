@@ -45,7 +45,7 @@ On the samples NorKyst v3 160 m has, FjordSim's are 2.02 g/kg and 1.42 °C, NorK
   corrected to the FerryBox, the Inner Oslofjord at 20–50 m is 0.9 g/kg too fresh from November 2024
   and below 50 m 0.7–1.0 g/kg by spring 2025; without the correction, too salty water at sill depth
   outside (Im2, 15–25 m, +4.7 g/kg in October 2024) had masked the dilution. The bathymetry adds a deeper route: the sill's east channel is
-  21 m (about 20 m real), but the west channel, which the Drøbak jetty closes to about 6 m, is open at
+  21 m (about 20 m real), but the west channel, which the Drøbak jetty closes to about 1 m, is open at
   23.5 m. In March–May 2026 the water below 50 m is 1.9–2.3 °C too cold (NorKyst v3 160 m
   1.5–2.1 °C); NorKyst v3 800 m, the boundary source, has the same error near the boundary.
 - `CastCorrectedInitialState` leaves 121 surface cell pairs between cast and Norkyst columns, 6.3

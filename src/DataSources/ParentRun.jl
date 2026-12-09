@@ -123,6 +123,39 @@ function section_box(ds)
 end
 
 """
+    widen_box(box, sides, longitude, latitude)
+
+`box` with columns of land added on each of `sides` (`:west`, `:east`, `:south`, `:north`) until its
+cell centres reach past `longitude` and `latitude`, each a `(low, high)` tuple. A section has no
+station on land, so a box whose edge columns are all land ends at its last water column.
+"""
+function widen_box(box::SectionBox, sides, longitude, latitude)
+    west, east = cells_past(box.longitude, longitude, :west in sides, :east in sides)
+    south, north = cells_past(box.latitude, latitude, :south in sides, :north in sides)
+    return SectionBox(
+        extend_axis(box.longitude, west, east),
+        extend_axis(box.latitude, south, north),
+        box.depths,
+        [column + CartesianIndex(west, south) for column in box.columns],
+        box.water_depth,
+        box.wet,
+    )
+end
+
+# The cells a regular `axis` needs below and above to reach strictly past `domain`, on the ends asked for.
+function cells_past(axis, domain, low, high)
+    spacing = axis[2] - axis[1]
+    below = low ? max(0, floor(Int, (axis[1] - domain[1]) / spacing) + 1) : 0
+    above = high ? max(0, floor(Int, (domain[2] - axis[end]) / spacing) + 1) : 0
+    return below, above
+end
+
+function extend_axis(axis, below, above)
+    spacing = axis[2] - axis[1]
+    return [axis[1] .- (below:-1:1) .* spacing; axis; axis[end] .+ (1:above) .* spacing]
+end
+
+"""
     box_profiles(box, values)
 
 Scatter a section variable, `(station, level, time)` with levels bottom first, into an `(X, Y,

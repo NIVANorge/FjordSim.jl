@@ -12,6 +12,7 @@ using ..ParentRun:
     write_source_file,
     results_start_date,
     section_box,
+    widen_box,
     box_profiles,
     box_surface,
     box_water_depth
@@ -147,8 +148,9 @@ end
     fetch_boundary_data(target_grid, config::ParentRunBoundaryDataConfig)
 
 Extract each month the config's period touches from the parent's section file into
-`boundary_data_directory(config)`. A month already extracted is skipped. Errors when the section's box
-does not enclose `target_grid` by at least one parent cell, which the interpolation needs.
+`boundary_data_directory(config)`. A month already extracted is skipped. The interpolation needs the
+box to reach past `target_grid` by at least one parent cell: on an open side it errors if the box does
+not, and on a closed side it adds land columns.
 """
 function fetch_boundary_data(target_grid, config::ParentRunBoundaryDataConfig)
     directory = boundary_data_directory(config)
@@ -157,7 +159,8 @@ function fetch_boundary_data(target_grid, config::ParentRunBoundaryDataConfig)
     @info "Extracting $(month_span(months)) of the parent run's boundary state from $(section_path(config))"
 
     NCDataset(section_path(config)) do ds
-        box = section_box(ds)
+        closed = setdiff(LATERAL_EDGES, config.open_edges)
+        box = widen_box(section_box(ds), closed, x_domain(target_grid), y_domain(target_grid))
         check_encloses(box, target_grid)
         start = results_start_date(ds)
         dates = [start + Second(spacing * round(Int, seconds / spacing)) for seconds in ds["time"][:]]

@@ -8,9 +8,9 @@ parent_setup = include("oslofjorden.jl")
 shared_root = fjord_data_root("oslofjorden")
 data_root = fjord_data_root("drobak")
 
-# The parent run's launch tag, the timestamp in its file names, and its results directory.
-PARENT_RUN_TAG = ""
-parent_results = fjord_results_root("oslofjorden")
+# The parent run's launch tag, the timestamp in its file names. Its files are copied into `parent/`
+# in this setup's data directory, as a job here stages no other fjord's results (README.md).
+PARENT_RUN_TAG = "20261209T121620"
 
 start_date = DateTime(2026, 1, 1)
 stop_date = DateTime(2026, 1, 16)
@@ -58,7 +58,7 @@ FjordConfig(
         output_directory = "parent_initial",
         output_file      = "initial_state.nc",
         # The part holding `start_date`; the parent's parts are a month each from 15 December.
-        snapshot_files   = [joinpath(parent_results, "snapshots_ocean_$(PARENT_RUN_TAG)_part1.nc")],
+        snapshot_files   = [joinpath("parent", "snapshots_ocean_$(PARENT_RUN_TAG)_part1.nc")],
         margin           = 0.02,
         parameters       = ["T", "S", "u", "v"],
         start_date       = start_date,
@@ -71,7 +71,7 @@ FjordConfig(
         plot_file        = "boundaries.png",
         open_edges       = [:south, :north, :west],
         architecture     = :auto,
-        section_file     = joinpath(parent_results, "stations_drobak_nest_$(PARENT_RUN_TAG).nc"),
+        section_file     = joinpath("parent", "stations_drobak_nest_$(PARENT_RUN_TAG).nc"),
         parameters       = ["T", "S", "u", "v", "eta", "ubar", "vbar"],
         start_date       = start_date,
         stop_date        = stop_date,

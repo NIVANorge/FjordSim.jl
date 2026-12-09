@@ -4359,14 +4359,22 @@ end
                 @test all(abs.(ds["south_vbar"][:, 1]) .< 1e-6)
             end
 
-            # A box that does not reach past the domain is refused.
+            # A box that does not reach past the domain on an open side is refused; past a closed
+            # side it is widened with land.
             wide = immersed_test_grid(
                 joinpath(tmp, "wide.nc"); size = (4, 4, 2), longitude = (10.0, 10.7), latitude = (59.3, 59.7),
             ).grid
-            @test_throws "does not enclose" FjordSim.BoundaryData.fetch_boundary_data(wide, ParentRunBoundaryDataConfig(
-                data_root = tmp, output_directory = "wide", open_edges = :south, section_file = boundaries.section_file,
-                parameters = ["T"], start_date = start, stop_date = start + Hour(2),
-            ))
+            wide_config(edge, directory) = ParentRunBoundaryDataConfig(
+                data_root = tmp, output_directory = directory, open_edges = edge,
+                section_file = boundaries.section_file, parameters = ["T"],
+                start_date = start, stop_date = start + Hour(2),
+            )
+            @test_throws "does not enclose" FjordSim.BoundaryData.fetch_boundary_data(wide, wide_config(:west, "wide"))
+            directory = FjordSim.BoundaryData.fetch_boundary_data(wide, wide_config(:south, "widened"))
+            NCDataset(joinpath(directory, only(readdir(directory)))) do ds
+                @test ds["X"][1] < 10.0 < ds["X"][2]
+                @test all(ismissing, ds["T"][1, :, :, :])
+            end
 
             initial = ParentRunInitialStateConfig(
                 data_root = tmp, output_directory = "parent_initial",

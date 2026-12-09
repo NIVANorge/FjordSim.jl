@@ -329,9 +329,9 @@ start_date = DateTime(2024, 10, 1)
 # Two years, two whole winters.
 stop_date = DateTime(2026, 10, 1)
 # The run, inside the datasets' period: from before the December 2025 inflow over the Drøbak sill,
-# from the casts of 9-12 December, to after the March 2026 casts.
+# from the casts of 9-12 December.
 run_start_date = DateTime(2025, 12, 15)
-run_stop_date = DateTime(2026, 3, 15)
+run_stop_date = DateTime(2026, 1, 16)
 # The full-field writers start a new file each month, so a finished month can leave the VM.
 monthly_splits = [(run_start_date + Month(month) - run_start_date) / Second(1) for month in 1:23]
 FT = Float32

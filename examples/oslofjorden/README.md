@@ -193,11 +193,13 @@ section:
 
 1. Run `oslofjorden.jl` through the nested period, and set `PARENT_RUN_TAG` in `drobak.jl` to that
    run's launch tag, the timestamp in its file names.
-2. Its `stations_drobak_nest_<tag>.nc` and the snapshot part holding `drobak.jl`'s `start_date` are
-   read from `fjord_results_root("oslofjorden")`.
+2. Copy its `stations_drobak_nest_<tag>.nc`, and the snapshot part holding `drobak.jl`'s
+   `start_date`, into `parent/` in `drobak.jl`'s data directory. A job for one fjord stages only
+   data directories, never another fjord's results.
 3. `prepare_bathymetry`, `download_initial_state`, `prepare_initial_state`, `download_boundary_data`,
-   `prepare_boundary_data`, `download_atmosphere`, `prepare_atmosphere`, then `run_simulation`.
-   The atmosphere download is the parent's, which already covers this domain.
+   `prepare_boundary_data`, `prepare_atmosphere`, then `run_simulation`. The two `download_*` steps
+   extract the parent's files; `prepare_atmosphere` reads the parent's NORA3 download, which covers
+   this domain.
 
 The grid has about 2.4 million wet cells at a time step of about 1 s.
 

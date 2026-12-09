@@ -13,6 +13,7 @@ using Oceananigans
 using Oceananigans.Architectures: on_architecture
 using Oceananigans.Fields: interior
 using Oceananigans.Grids: x_domain, y_domain, znodes
+using Oceananigans.Operators: Δxᶠᶜᶜ, Δyᶜᶠᶜ
 using Printf: @printf
 using Statistics: mean, median
 
@@ -287,26 +288,31 @@ end
 """
     smooth_bathymetry_gaps!(bottom_height; open_boundary_land_cells = 0, max_island_cells = 0,
                             close_narrow_passages = false, spike_ratio = 0,
-                            minimum_cell_fraction = 0, max_slope_factor = 0, minimum_depth = 0,
+                            minimum_cell_fraction = 0, max_slope_factor = 0,
+                            max_bottom_gradient = 0, minimum_depth = 0,
                             preserve_sills = false, depth_caps = DepthCap[],
                             raise_boundary_pockets = false, native = nothing, edges = nothing)
 
-Clean up the regridded bathymetry in place, in ten stages.
+Clean up the regridded bathymetry in place, in stages.
 
 First the topological pass every source gets: one diagonal-pair fill, then
 `BATHYMETRY_GAP_FILL_PASSES` rounds of isolated sea/land cell cleanup, following the fixed cleanup
 used for the Oslofjord ROMS-based bathymetry. This removes the checkerboard noise that would
 otherwise skew the neighbor medians a later stage takes.
 
-Then eight optional stages — nine runs, since `snap_partial_bottom_cells` runs once each side of
+Then ten optional stages — eleven runs, since `snap_partial_bottom_cells` runs once each side of
 slope limiting and sill preservation — each skipped when its parameter is `false` or zero so a source
 that configures none keeps exactly the behavior above: `clear_open_boundary_land` with
 `open_boundary_land_cells` and `edges`, `fill_small_islands` with `max_island_cells`,
 `remove_narrow_passages` with `close_narrow_passages`, `fill_shallow_spikes` with `spike_ratio`,
 `snap_partial_bottom_cells` with `minimum_cell_fraction`, `limit_bottom_slope` with
-`max_slope_factor` and `minimum_depth`, and `preserve_sill_depths` with `preserve_sills` and
+`max_slope_factor` and `minimum_depth`, `limit_bottom_gradient` with `max_bottom_gradient` and
+`minimum_depth`, and `preserve_sill_depths` with `preserve_sills` and
 `native`, the source's bathymetry before regridding (see `native_bathymetry`), `cap_depths` with
 `depth_caps`, and `raise_open_boundary_pockets` with `raise_boundary_pockets` and `edges`.
+
+`limit_bottom_gradient` runs right after `limit_bottom_slope`, for the same reasons: it moves depths
+as that stage does, so it follows despiking and the first snap and precedes sill preservation.
 
 `cap_depths` runs after `preserve_sill_depths`, which would otherwise carve the channel a structure
 closes back to the soundings' depth, and before the second snap, which clears the slivers it leaves.
@@ -367,6 +373,7 @@ function smooth_bathymetry_gaps!(
     spike_ratio = 0,
     minimum_cell_fraction = 0,
     max_slope_factor = 0,
+    max_bottom_gradient = 0,
     minimum_depth = 0,
     preserve_sills = false,
     depth_caps = DepthCap[],
@@ -414,6 +421,9 @@ function smooth_bathymetry_gaps!(
 
     max_slope_factor > 0 && (h = limit_bottom_slope(h; max_slope_factor, minimum_depth))
 
+    max_bottom_gradient > 0 &&
+        (h = limit_bottom_gradient(h, centre_spacings(bottom_height.grid)...; max_bottom_gradient, minimum_depth))
+
     if preserve_sills
         target = bottom_height.grid
         longitude = center_coordinates(x_domain(target), size(h, 1))
@@ -431,7 +441,8 @@ function smooth_bathymetry_gaps!(
     # back the very slivers the snap above removed — and the tighter the slope limit, the more of
     # them. Snapping again is what makes the stages compose instead of one undoing the other; see
     # the docstring for what it costs.
-    (max_slope_factor > 0 || preserve_sills || !isempty(depth_caps)) && minimum_cell_fraction > 0 &&
+    (max_slope_factor > 0 || max_bottom_gradient > 0 || preserve_sills || !isempty(depth_caps)) &&
+        minimum_cell_fraction > 0 &&
         (h = snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, "after slope limiting and sill preservation"))
 
     if raise_boundary_pockets
@@ -730,6 +741,112 @@ function limit_bottom_slope(
     end
 
     return map((original, d) -> isnan(d) ? original : -d, h, depth)
+end
+
+"""
+    limit_bottom_gradient(h, Δx, Δy; max_bottom_gradient, minimum_depth = 0, max_passes = SLOPE_LIMIT_MAX_PASSES)
+
+Limit the bottom gradient so that no two adjacent sea cells differ in depth by more than
+`max_bottom_gradient` times the distance between their centres, `Δx[i, j]` between `(i, j)` and
+`(i + 1, j)` and `Δy[i, j]` between `(i, j)` and `(i, j + 1)`, in metres (`centre_spacings`).
+
+The z-level counterpart of `limit_bottom_slope`. A dense current crossing isobaths stays a bottom
+current on z-levels only where each cell drops at most about one level (Winton, Hallberg &
+Gnanadesikan 1998); where it drops several, the dense water falls off the step onto lighter water
+and the vertical mixing overturns the column. So `max_bottom_gradient` is the level thickness over
+the cell size, e.g. 0.2 for 2 m levels on 10 m cells. Unlike `r`, it does not grow as the column
+shallows, so it leaves a shallow shelf alone where `r` would flatten it.
+
+Pairs are moved as `limit_bottom_slope` moves them: symmetrically, conserving the pair's depth sum,
+never touching land or going shallower than `minimum_depth`, in passes until none exceeds the limit.
+"""
+function limit_bottom_gradient(
+    h,
+    Δx,
+    Δy;
+    max_bottom_gradient,
+    minimum_depth = 0,
+    max_passes = SLOPE_LIMIT_MAX_PASSES,
+)
+    depth = map(value -> value < 0 ? -value : convert(eltype(h), NaN), h)
+    Nx, Ny = size(h)
+
+    passes = 0
+    for pass = 1:max_passes
+        passes = pass
+        steepest = zero(eltype(h))
+
+        for i = 1:Nx, j = 1:Ny
+            isnan(depth[i, j]) && continue
+
+            for (di, dj, spacing) in ((1, 0, i < Nx ? Δx[i, j] : 0), (0, 1, j < Ny ? Δy[i, j] : 0))
+                ii, jj = i + di, j + dj
+                (ii <= Nx && jj <= Ny) || continue
+                isnan(depth[ii, jj]) && continue
+
+                here, there = depth[i, j], depth[ii, jj]
+                gradient = abs(here - there) / spacing
+                steepest = max(steepest, gradient)
+                gradient > max_bottom_gradient || continue
+
+                shift = (abs(here - there) - max_bottom_gradient * spacing) / 2
+                deeper, shallower = here > there ? ((i, j), (ii, jj)) : ((ii, jj), (i, j))
+                depth[deeper...] = max(depth[deeper...] - shift, minimum_depth)
+                depth[shallower...] = max(depth[shallower...] + shift, minimum_depth)
+            end
+        end
+
+        steepest <= max_bottom_gradient && break
+    end
+
+    achieved = steepest_gradient(depth, Δx, Δy)
+    if passes == max_passes
+        @info "limit_bottom_gradient stopped at the $max_passes-pass cap with steepest gradient $achieved (limit $max_bottom_gradient)"
+        achieved > max_bottom_gradient * (1 + SLOPE_LIMIT_TOLERANCE) && @warn(
+            "Bottom gradient limiting did not converge: steepest gradient is $achieved against a " *
+            "limit of $max_bottom_gradient. Raise `max_passes` or loosen `max_bottom_gradient`."
+        )
+    else
+        @info "limit_bottom_gradient converged in $passes passes with steepest gradient $achieved (limit $max_bottom_gradient)"
+    end
+
+    return map((original, d) -> isnan(d) ? original : -d, h, depth)
+end
+
+"""
+    steepest_gradient(depth, Δx, Δy)
+
+The largest `|d₁ - d₂| / Δ` over adjacent wet pairs of a `depth` field whose land is `NaN`, with
+`Δx`, `Δy` as `limit_bottom_gradient` takes them.
+"""
+function steepest_gradient(depth, Δx, Δy)
+    Nx, Ny = size(depth)
+    steepest = zero(eltype(depth))
+
+    for i = 1:Nx, j = 1:Ny
+        isnan(depth[i, j]) && continue
+        i < Nx && !isnan(depth[i + 1, j]) &&
+            (steepest = max(steepest, abs(depth[i, j] - depth[i + 1, j]) / Δx[i, j]))
+        j < Ny && !isnan(depth[i, j + 1]) &&
+            (steepest = max(steepest, abs(depth[i, j] - depth[i, j + 1]) / Δy[i, j]))
+    end
+
+    return steepest
+end
+
+"""
+    centre_spacings(grid)
+
+`(Δx, Δy)`: the distances in metres between horizontally adjacent cell centres of `grid`, `Δx` as an
+`(Nx - 1, Ny)` matrix and `Δy` as `(Nx, Ny - 1)` — the grid's own face metrics, so a
+`LatitudeLongitudeGrid`'s `Δx` shrinks with latitude.
+"""
+function centre_spacings(grid)
+    cpu_grid = on_architecture(CPU(), grid)
+    Nx, Ny = size(cpu_grid)[1:2]
+    Δx = [Δxᶠᶜᶜ(i + 1, j, 1, cpu_grid) for i = 1:(Nx - 1), j = 1:Ny]
+    Δy = [Δyᶜᶠᶜ(i, j + 1, 1, cpu_grid) for i = 1:Nx, j = 1:(Ny - 1)]
+    return Δx, Δy
 end
 
 """

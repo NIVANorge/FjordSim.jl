@@ -61,9 +61,9 @@ step whose config is `nothing` is a no-op. A setup naming a `run_config` must al
 | `grid_config` | `EvenGrid` | — | — | always |
 | `bathymetry_config` | `DybdedataConfig` (Geonorge, sea), `NVELakeBathymetryConfig` (NVE, one lake) | `prepare_bathymetry` | `bathymetry.nc` | always: it *is* the model grid |
 | `forcing_config` | `NorKystConfig`, `NorKystHindcastConfig` | `download_forcing`, `prepare_forcing` | `forcing.nc` | `FromForcing` initial conditions |
-| `initial_state_config` | `NorKystInitialStateConfig`, `NorKystV3InitialStateConfig`, `TopazInitialStateConfig` | `download_initial_state`, `prepare_initial_state` | `initial_state.nc` | `FromInitialState` initial conditions |
+| `initial_state_config` | `NorKystInitialStateConfig`, `NorKystV3InitialStateConfig`, `TopazInitialStateConfig`, `ParentRunInitialStateConfig` | `download_initial_state`, `prepare_initial_state` | `initial_state.nc` | `FromInitialState` initial conditions |
 | `river_config` | `NVERiversConfig` | `add_rivers` | `rivers_nve.nc` | river inflow; `RiverMouthMixing`, `RiverMouthAdvection` |
-| `boundary_data_config` | `NorKystBoundaryDataConfig`, `NorKystHindcastBoundaryDataConfig`, `NorKystV3BoundaryDataConfig`, `TopazBoundaryDataConfig` | `download_boundary_data`, `prepare_boundary_data` | `boundaries.nc` | any open edge; `OpenLateralBoundaryFromData` |
+| `boundary_data_config` | `NorKystBoundaryDataConfig`, `NorKystHindcastBoundaryDataConfig`, `NorKystV3BoundaryDataConfig`, `TopazBoundaryDataConfig`, `ParentRunBoundaryDataConfig` | `download_boundary_data`, `prepare_boundary_data` | `boundaries.nc` | any open edge; `OpenLateralBoundaryFromData` |
 | `atmosphere_config` | `NORA3Config` | `download_atmosphere`, `prepare_atmosphere` | `atmosphere.nc` | the prescribed atmosphere and radiation the surface fluxes are computed from |
 | `model_config` | `CoupledHydrostaticModel` | `run_simulation` | — | running at all: what the model is |
 | `biogeochemistry_config` | none (`examples/oslofjorden/oslofjorden_npzd.jl` has one) | `run_simulation` | — | a biogeochemical model |
@@ -77,7 +77,10 @@ later one the operational Norkyst-v3 configs, from 2024-01-01 (`NorKystV3Boundar
 `NorKystV3InitialStateConfig`, which merges a 160 m nest into an 800 m member; no forcing config).
 The TOPAZ5-ECOSMO configs (`TopazInitialStateConfig`, `TopazBoundaryDataConfig`, daily from 2019)
 carry biogeochemistry only, under TOPAZ's own names and units, so a setup prepares them beside a
-physical one and combines the two, as NivaEcosmo's FjordSim extension does. Each field is a type
+physical one and combines the two, as NivaEcosmo's FjordSim extension does. The parent-run configs
+(`ParentRunInitialStateConfig`, `ParentRunBoundaryDataConfig`) nest a domain in another FjordSim
+run, reading its daily snapshot and an hourly `SectionWriter` file over a box of whole parent cells
+around the domain; `examples/oslofjorden/drobak.jl` is one. Each field is a type
 parameter of `FjordConfig`, so it is chosen when the config is built and cannot be set to `nothing`
 on an existing instance afterwards.
 
@@ -148,6 +151,7 @@ optional smoothing stage off:
 | `spike_ratio` | `0.0` | replace a cell shallower than this fraction of its neighbours' median depth by that median |
 | `minimum_cell_fraction` | `0.0` | snap partial bottom cells; set it to `0.2`, `PartialCellBottom`'s `minimum_fractional_cell_height` |
 | `max_slope_factor` | `0.0` | limit the bottom slope between neighbours |
+| `max_bottom_gradient` | `0.0` | limit the depth difference between neighbours per metre |
 | `preserve_sills` | `false` | restore sills the regrid averaged away |
 | `depth_caps` | `DepthCap[]` | structures the soundings miss, such as a submerged dam: `DepthCap(; longitude, latitude, depth)` |
 | `raise_boundary_pockets` | `false` | raise each open-edge cell to no deeper than the cell inside it |

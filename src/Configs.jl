@@ -42,8 +42,8 @@ and the pipeline that turns it into a processed FjordSim bathymetry NetCDF.
   Optional, defaults to `(;)`.
 - `smoothing_options(config)`: named tuple forwarded to `smooth_bathymetry_gaps!`, which is how a
   source opts into the six post-regrid stages — `max_island_cells`, `close_narrow_passages`,
-  `spike_ratio`, `minimum_cell_fraction`, `max_slope_factor` (plus `minimum_depth`, which the
-  slope limiter must not undo) and `preserve_sills`. Optional, defaults to `(;)`, leaving only the
+  `spike_ratio`, `minimum_cell_fraction`, `max_slope_factor`, `max_bottom_gradient` (plus
+  `minimum_depth`, which the slope limiters must not undo) and `preserve_sills`. Optional, defaults to `(;)`, leaving only the
   topological cleanup every source gets.
 
 `FjordSim.Bathymetry.DybdedataConfig` is the built-in implementation, for Geonorge Sjøkart

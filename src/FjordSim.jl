@@ -31,12 +31,14 @@ export
     NorKystInitialStateConfig,
     NorKystV3InitialStateConfig,
     TopazInitialStateConfig,
+    ParentRunInitialStateConfig,
     NVERiversConfig,
     NVERiver,
     NorKystBoundaryDataConfig,
     NorKystHindcastBoundaryDataConfig,
     NorKystV3BoundaryDataConfig,
     TopazBoundaryDataConfig,
+    ParentRunBoundaryDataConfig,
     NORA3Config,
     # simulation
     RunConfig,
@@ -90,6 +92,7 @@ include("Regridding.jl")
 include("Atmospheres/Atmospheres.jl")
 include("DataSources/NorKyst.jl")
 include("DataSources/Topaz.jl")
+include("DataSources/ParentRun.jl")
 # Observations comes before the pipelines that may read it — a setup's initial state can be corrected
 # by casts — and before Simulations, whose station writers write at its `Station`s.
 include("Observations/Observations.jl")

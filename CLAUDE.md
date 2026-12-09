@@ -105,8 +105,9 @@ The modules, in `include` order from `src/FjordSim.jl`:
    the interpolation kernel, and the prepared files' layout.
 7. **Atmosphere** (`src/Atmospheres/`) — `prepare_atmosphere`, NORA3 read/download.
 8. **Data sources** (`src/DataSources/`) — the datasets the adapters share: NorKyst-800m
-   (`NorKyst.jl`: endpoints, variable names, source grid, subset download) and TOPAZ5-ECOSMO
-   (`Topaz.jl`, biogeochemistry for the initial-state and boundary adapters).
+   (`NorKyst.jl`: endpoints, variable names, source grid, subset download), TOPAZ5-ECOSMO
+   (`Topaz.jl`, biogeochemistry for the initial-state and boundary adapters), and another FjordSim
+   run's output, for a nested run (`ParentRun.jl`).
 9. **Observations** (`src/Observations/`) — `Station`, the observation sources
    (`KartverketSeaLevel`, `VannmiljoObservations`, `CsvObservations`), the one file layout they all
    write and read, and `download_observations`, which fetches the setup's `observation_configs` over

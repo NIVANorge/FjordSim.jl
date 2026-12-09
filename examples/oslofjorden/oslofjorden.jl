@@ -147,6 +147,137 @@ const DRAMMENSFJORD_SECTION = [
     Station(name = "DS-76", longitude = 10.40513, latitude = 59.51422),  # 33.89 km, 153.4 m
 ]
 
+# The Drøbak inflow's deepest path, from Im2 over the sill's east channel and the pit north of it to
+# Fl1: distance along it and depth on the 160 m grid, at cell centres.
+const DROBAK_INFLOW_PATH = [
+    Station(name = "DP-000", longitude = 10.62689, latitude = 59.62132),  #  0.00 km, 162.5 m
+    Station(name = "DP-001", longitude = 10.62689, latitude = 59.62276),  #  0.16 km, 165.5 m
+    Station(name = "DP-002", longitude = 10.62689, latitude = 59.62420),  #  0.32 km, 176.8 m
+    Station(name = "DP-003", longitude = 10.62689, latitude = 59.62564),  #  0.48 km, 186.2 m
+    Station(name = "DP-004", longitude = 10.62689, latitude = 59.62708),  #  0.64 km, 195.7 m
+    Station(name = "DP-005", longitude = 10.62689, latitude = 59.62852),  #  0.80 km, 199.0 m
+    Station(name = "DP-006", longitude = 10.62689, latitude = 59.62996),  #  0.96 km, 199.0 m
+    Station(name = "DP-007", longitude = 10.62406, latitude = 59.62996),  #  1.12 km, 207.3 m
+    Station(name = "DP-008", longitude = 10.62406, latitude = 59.63140),  #  1.28 km, 207.5 m
+    Station(name = "DP-009", longitude = 10.62406, latitude = 59.63283),  #  1.44 km, 199.0 m
+    Station(name = "DP-010", longitude = 10.62406, latitude = 59.63427),  #  1.60 km, 197.8 m
+    Station(name = "DP-011", longitude = 10.62406, latitude = 59.63571),  #  1.76 km, 198.9 m
+    Station(name = "DP-012", longitude = 10.62406, latitude = 59.63715),  #  1.92 km, 199.0 m
+    Station(name = "DP-013", longitude = 10.62406, latitude = 59.63859),  #  2.08 km, 199.0 m
+    Station(name = "DP-014", longitude = 10.62406, latitude = 59.64003),  #  2.24 km, 199.0 m
+    Station(name = "DP-015", longitude = 10.62406, latitude = 59.64147),  #  2.40 km, 205.7 m
+    Station(name = "DP-016", longitude = 10.62406, latitude = 59.64291),  #  2.56 km, 199.0 m
+    Station(name = "DP-017", longitude = 10.62123, latitude = 59.64291),  #  2.72 km, 199.0 m
+    Station(name = "DP-018", longitude = 10.62123, latitude = 59.64435),  #  2.88 km, 199.0 m
+    Station(name = "DP-019", longitude = 10.62123, latitude = 59.64579),  #  3.04 km, 174.0 m
+    Station(name = "DP-020", longitude = 10.62123, latitude = 59.64722),  #  3.20 km, 111.8 m
+    Station(name = "DP-021", longitude = 10.62123, latitude = 59.64866),  #  3.36 km,  74.2 m
+    Station(name = "DP-022", longitude = 10.62123, latitude = 59.65010),  #  3.52 km,  92.8 m
+    Station(name = "DP-023", longitude = 10.62123, latitude = 59.65154),  #  3.68 km,  97.6 m
+    Station(name = "DP-024", longitude = 10.62123, latitude = 59.65298),  #  3.84 km,  93.8 m
+    Station(name = "DP-025", longitude = 10.62123, latitude = 59.65442),  #  4.00 km,  91.1 m
+    Station(name = "DP-026", longitude = 10.62123, latitude = 59.65586),  #  4.16 km,  86.5 m
+    Station(name = "DP-027", longitude = 10.62123, latitude = 59.65730),  #  4.32 km,  77.8 m
+    Station(name = "DP-028", longitude = 10.62123, latitude = 59.65874),  #  4.48 km,  78.7 m
+    Station(name = "DP-029", longitude = 10.62123, latitude = 59.66018),  #  4.64 km,  77.9 m
+    Station(name = "DP-030", longitude = 10.62123, latitude = 59.66162),  #  4.80 km,  75.3 m
+    Station(name = "DP-031", longitude = 10.61840, latitude = 59.66162),  #  4.96 km,  75.7 m
+    Station(name = "DP-032", longitude = 10.61840, latitude = 59.66305),  #  5.12 km,  76.2 m
+    Station(name = "DP-033", longitude = 10.61840, latitude = 59.66449),  #  5.28 km,  67.9 m
+    Station(name = "DP-034", longitude = 10.61840, latitude = 59.66593),  #  5.44 km,  41.0 m
+    Station(name = "DP-035", longitude = 10.61840, latitude = 59.66737),  #  5.60 km,  21.0 m, Drøbak crest
+    Station(name = "DP-036", longitude = 10.61840, latitude = 59.66881),  #  5.76 km,  42.7 m
+    Station(name = "DP-037", longitude = 10.61840, latitude = 59.67025),  #  5.92 km,  37.6 m
+    Station(name = "DP-038", longitude = 10.61557, latitude = 59.67025),  #  6.08 km,  53.9 m
+    Station(name = "DP-039", longitude = 10.61557, latitude = 59.67169),  #  6.24 km,  70.3 m
+    Station(name = "DP-040", longitude = 10.61557, latitude = 59.67313),  #  6.40 km,  69.9 m
+    Station(name = "DP-041", longitude = 10.61274, latitude = 59.67313),  #  6.56 km,  67.5 m
+    Station(name = "DP-042", longitude = 10.61274, latitude = 59.67457),  #  6.72 km,  95.7 m
+    Station(name = "DP-043", longitude = 10.61274, latitude = 59.67601),  #  6.88 km, 100.7 m, the pit
+    Station(name = "DP-044", longitude = 10.61274, latitude = 59.67744),  #  7.04 km,  99.8 m
+    Station(name = "DP-045", longitude = 10.61274, latitude = 59.67888),  #  7.20 km,  70.2 m
+    Station(name = "DP-046", longitude = 10.61274, latitude = 59.68032),  #  7.36 km,  44.4 m
+    Station(name = "DP-047", longitude = 10.60991, latitude = 59.68032),  #  7.52 km,  48.5 m
+    Station(name = "DP-048", longitude = 10.60991, latitude = 59.68176),  #  7.68 km,  76.4 m
+    Station(name = "DP-049", longitude = 10.60708, latitude = 59.68176),  #  7.84 km,  46.1 m
+    Station(name = "DP-050", longitude = 10.60708, latitude = 59.68320),  #  8.00 km,  72.6 m
+    Station(name = "DP-051", longitude = 10.60708, latitude = 59.68464),  #  8.16 km,  74.9 m
+    Station(name = "DP-052", longitude = 10.60425, latitude = 59.68464),  #  8.32 km,  51.1 m
+    Station(name = "DP-053", longitude = 10.60425, latitude = 59.68608),  #  8.48 km,  56.2 m
+    Station(name = "DP-054", longitude = 10.60425, latitude = 59.68752),  #  8.64 km,  46.1 m
+    Station(name = "DP-055", longitude = 10.60142, latitude = 59.68752),  #  8.80 km,  77.5 m
+    Station(name = "DP-056", longitude = 10.59858, latitude = 59.68752),  #  8.96 km,  85.8 m
+    Station(name = "DP-057", longitude = 10.59858, latitude = 59.68896),  #  9.12 km, 119.0 m
+    Station(name = "DP-058", longitude = 10.59858, latitude = 59.69040),  #  9.28 km, 116.2 m
+    Station(name = "DP-059", longitude = 10.59858, latitude = 59.69184),  #  9.44 km,  99.0 m
+    Station(name = "DP-060", longitude = 10.59858, latitude = 59.69327),  #  9.60 km,  66.3 m
+    Station(name = "DP-061", longitude = 10.59858, latitude = 59.69471),  #  9.76 km,  66.3 m
+    Station(name = "DP-062", longitude = 10.59858, latitude = 59.69615),  #  9.92 km,  73.9 m
+    Station(name = "DP-063", longitude = 10.59575, latitude = 59.69615),  # 10.08 km,  93.5 m
+    Station(name = "DP-064", longitude = 10.59575, latitude = 59.69759),  # 10.24 km,  73.2 m
+    Station(name = "DP-065", longitude = 10.59575, latitude = 59.69903),  # 10.40 km,  73.2 m
+    Station(name = "DP-066", longitude = 10.59575, latitude = 59.70047),  # 10.56 km,  73.2 m
+    Station(name = "DP-067", longitude = 10.59575, latitude = 59.70191),  # 10.72 km,  78.5 m
+    Station(name = "DP-068", longitude = 10.59575, latitude = 59.70335),  # 10.88 km,  86.5 m
+    Station(name = "DP-069", longitude = 10.59575, latitude = 59.70479),  # 11.04 km,  90.5 m
+    Station(name = "DP-070", longitude = 10.59575, latitude = 59.70623),  # 11.20 km,  81.4 m
+    Station(name = "DP-071", longitude = 10.59575, latitude = 59.70767),  # 11.36 km,  87.8 m
+    Station(name = "DP-072", longitude = 10.59575, latitude = 59.70910),  # 11.52 km,  95.8 m
+    Station(name = "DP-073", longitude = 10.59292, latitude = 59.70910),  # 11.68 km, 111.4 m
+    Station(name = "DP-074", longitude = 10.59292, latitude = 59.71054),  # 11.84 km,  91.4 m
+    Station(name = "DP-075", longitude = 10.59292, latitude = 59.71198),  # 12.00 km,  91.4 m
+    Station(name = "DP-076", longitude = 10.59009, latitude = 59.71198),  # 12.16 km, 129.5 m
+    Station(name = "DP-077", longitude = 10.59009, latitude = 59.71342),  # 12.32 km, 132.0 m
+    Station(name = "DP-078", longitude = 10.58726, latitude = 59.71342),  # 12.48 km, 120.5 m
+    Station(name = "DP-079", longitude = 10.58726, latitude = 59.71486),  # 12.64 km, 111.1 m
+    Station(name = "DP-080", longitude = 10.58443, latitude = 59.71486),  # 12.80 km, 113.1 m
+    Station(name = "DP-081", longitude = 10.58443, latitude = 59.71630),  # 12.96 km, 126.5 m
+    Station(name = "DP-082", longitude = 10.58160, latitude = 59.71630),  # 13.12 km, 132.0 m
+    Station(name = "DP-083", longitude = 10.58160, latitude = 59.71774),  # 13.28 km, 132.0 m
+    Station(name = "DP-084", longitude = 10.58160, latitude = 59.71918),  # 13.44 km,  98.7 m
+    Station(name = "DP-085", longitude = 10.58160, latitude = 59.72062),  # 13.60 km,  79.4 m
+    Station(name = "DP-086", longitude = 10.58160, latitude = 59.72206),  # 13.76 km,  79.4 m
+    Station(name = "DP-087", longitude = 10.58160, latitude = 59.72349),  # 13.92 km,  84.9 m
+    Station(name = "DP-088", longitude = 10.58160, latitude = 59.72493),  # 14.08 km,  82.8 m
+    Station(name = "DP-089", longitude = 10.58160, latitude = 59.72637),  # 14.24 km,  85.1 m
+    Station(name = "DP-090", longitude = 10.58160, latitude = 59.72781),  # 14.40 km,  60.0 m
+    Station(name = "DP-091", longitude = 10.58160, latitude = 59.72925),  # 14.56 km,  80.8 m
+    Station(name = "DP-092", longitude = 10.58160, latitude = 59.73069),  # 14.72 km,  94.1 m
+    Station(name = "DP-093", longitude = 10.58160, latitude = 59.73213),  # 14.88 km, 111.6 m
+    Station(name = "DP-094", longitude = 10.58160, latitude = 59.73357),  # 15.04 km, 109.7 m
+    Station(name = "DP-095", longitude = 10.57877, latitude = 59.73357),  # 15.20 km, 106.2 m
+    Station(name = "DP-096", longitude = 10.57877, latitude = 59.73501),  # 15.36 km, 108.9 m
+    Station(name = "DP-097", longitude = 10.57877, latitude = 59.73645),  # 15.52 km, 106.6 m
+    Station(name = "DP-098", longitude = 10.57877, latitude = 59.73789),  # 15.68 km, 101.7 m
+    Station(name = "DP-099", longitude = 10.57877, latitude = 59.73932),  # 15.84 km,  95.6 m
+    Station(name = "DP-100", longitude = 10.57877, latitude = 59.74076),  # 16.00 km,  83.6 m
+    Station(name = "DP-101", longitude = 10.57594, latitude = 59.74076),  # 16.16 km,  83.6 m
+    Station(name = "DP-102", longitude = 10.57594, latitude = 59.74220),  # 16.32 km, 122.9 m
+    Station(name = "DP-103", longitude = 10.57594, latitude = 59.74364),  # 16.48 km, 132.0 m
+    Station(name = "DP-104", longitude = 10.57594, latitude = 59.74508),  # 16.64 km, 121.7 m
+    Station(name = "DP-105", longitude = 10.57594, latitude = 59.74652),  # 16.80 km, 132.0 m
+    Station(name = "DP-106", longitude = 10.57594, latitude = 59.74796),  # 16.96 km, 146.9 m
+    Station(name = "DP-107", longitude = 10.57594, latitude = 59.74940),  # 17.12 km, 140.9 m
+    Station(name = "DP-108", longitude = 10.57594, latitude = 59.75084),  # 17.28 km, 140.9 m
+    Station(name = "DP-109", longitude = 10.57594, latitude = 59.75228),  # 17.44 km, 140.9 m
+    Station(name = "DP-110", longitude = 10.57594, latitude = 59.75372),  # 17.60 km, 159.3 m
+]
+
+# Every cell of the Drøbak sill, the jetty and the pit (12 x 21 cells), at the 160 m grid's centres.
+const DROBAK_SILL_BOX = [
+    Station(name = "DB-$(column)-$(row)", longitude = longitude, latitude = latitude)
+    for (column, longitude) in enumerate(range(10.59576, 10.62689; length = 12))
+    for (row, latitude) in enumerate(range(59.65730, 59.68608; length = 21))
+]
+
+# Every cell of the box `drobak.jl`'s domain is nested in, two cells past its edges, at the 160 m
+# grid's centres (34 x 46 cells).
+const DROBAK_NEST_BOX = [
+    Station(name = "DN-$(column)-$(row)", longitude = longitude, latitude = latitude)
+    for (column, longitude) in enumerate(range(10.56179, 10.65519; length = 34))
+    for (row, latitude) in enumerate(range(59.64291, 59.70767; length = 46))
+]
+
 # IMR's ØkoKyst and Tisler stations, at Vannmiljø's positions. Exact. Torbjørnskjær, Breiangen vest,
 # Bastøy and Missingene are NIVA's OF-1, OF-5, OF-4 and OF-2.
 const IMR_STATIONS = [
@@ -197,8 +328,12 @@ data_root = fjord_data_root("oslofjorden")
 start_date = DateTime(2024, 10, 1)
 # Two years, two whole winters.
 stop_date = DateTime(2026, 10, 1)
+# The run, inside the datasets' period: from before the December 2025 inflow over the Drøbak sill,
+# from the casts of 9-12 December, to after the March 2026 casts.
+run_start_date = DateTime(2025, 12, 15)
+run_stop_date = DateTime(2026, 3, 15)
 # The full-field writers start a new file each month, so a finished month can leave the VM.
-monthly_splits = [(start_date + Month(month) - start_date) / Second(1) for month in 1:23]
+monthly_splits = [(run_start_date + Month(month) - run_start_date) / Second(1) for month in 1:23]
 FT = Float32
 # A geometric stretch from a 1 m surface cell to the deepest sounding, with 41-132 m in 5.06 m levels
 # against WENO's vertical diffusion in the sill basins (README.md).
@@ -265,13 +400,13 @@ FjordConfig(
             nest_member      = "m71",
             parent_member    = "m00",
             parameters       = ["temperature", "salinity", "u_eastward", "v_northward"],
-            start_date       = start_date,
+            start_date       = run_start_date,
         ),
         VannmiljoObservations(
             data_root        = data_root,
             output_directory = joinpath("observations", "vannmiljo_niva_initial"),
-            start_date       = start_date - Day(14),
-            stop_date        = start_date + Day(14),
+            start_date       = run_start_date - Day(14),
+            stop_date        = run_start_date + Day(14),
             contractors      = ["NIVA"],
             stations         = OSLOFJORD_BASIN_CAST_STATIONS,
         ),
@@ -467,6 +602,27 @@ FjordConfig(
                 interval           = 1hour,
                 overwrite_existing = true,
             ),
+            # Hourly, as the tide and the pit's overturning act within hours. Exact cells only: a
+            # land cell of the box is skipped, not moved.
+            SectionWriter(
+                name               = :drobak,
+                output_file        = "stations_drobak.nc",
+                variables          = (:T, :S, :e, :u, :v, :w),
+                stations           = vcat(DROBAK_INFLOW_PATH, DROBAK_SILL_BOX),
+                interval           = 1hour,
+                overwrite_existing = true,
+                search_radius      = 0,
+            ),
+            # Hourly, the open-boundary state and its tide for `drobak.jl`.
+            SectionWriter(
+                name               = :drobak_nest,
+                output_file        = "stations_drobak_nest.nc",
+                variables          = (:T, :S, :u, :v, :η),
+                stations           = DROBAK_NEST_BOX,
+                interval           = 1hour,
+                overwrite_existing = true,
+                search_radius      = 0,
+            ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
         callbacks = (
@@ -483,8 +639,8 @@ FjordConfig(
             max_time_step_change = 1.01,
         ),
         initial_conditions = FromInitialState(),
-        start_date         = start_date,
-        stop_date          = stop_date,
+        start_date         = run_start_date,
+        stop_date          = run_stop_date,
         loops              = 1,
         pickup             = false,
     ),

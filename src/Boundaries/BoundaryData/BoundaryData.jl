@@ -20,7 +20,8 @@ export download_boundary_data,
     NorKystBoundaryDataConfig,
     NorKystHindcastBoundaryDataConfig,
     NorKystV3BoundaryDataConfig,
-    TopazBoundaryDataConfig
+    TopazBoundaryDataConfig,
+    ParentRunBoundaryDataConfig
 
 using Oceananigans
 using Oceananigans.Units: Time
@@ -1056,5 +1057,6 @@ include("norkyst_boundary_data.jl")
 include("norkyst_hindcast_boundary_data.jl")
 include("norkyst_v3_boundary_data.jl")
 include("topaz_boundary_data.jl")
+include("parent_run_boundary_data.jl")
 
 end # module

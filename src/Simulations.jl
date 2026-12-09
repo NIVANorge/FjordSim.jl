@@ -30,7 +30,7 @@ using Oceananigans.Architectures: architecture, on_architecture
 using Oceananigans.Utils: prettytime, launch!
 using Oceananigans.TimeSteppers: Clock, reset!, update_state!
 using Oceananigans.Grids: x_domain, y_domain, node, λnodes, φnodes, znodes, Center, Face
-using Oceananigans.Fields: location
+using Oceananigans.Fields: location, indices
 using Oceananigans.AbstractOperations: @at
 using NumericalEarth
 using NumericalEarth: TwoColorRadiation, ChlorophyllOptics, equivalent_chlorophyll
@@ -1025,6 +1025,8 @@ Stations are placed (`station_cells`) and `u`, `v` centred (`station_outputs`) e
 station file carries as global attributes (`station_attributes`) as variables along `station`, plus
 the grid indices `i` and `j`, and the run's `start_date` as a global attribute. Levels below
 `model_level_depth` are inside the bottom.
+
+A field with one value per column, such as the free surface `η`, is written as `(station, time)`.
 
 `validate_simulation` reads `StationWriter` files, so stations to score against observations go
 there. The fields are `StationWriter`'s.
@@ -2471,6 +2473,10 @@ function create_section_file(filepath, outputs, placed, config::AbstractRunConfi
         end
 
         for (name, output) in pairs(outputs)
+            if column_output(output)
+                defVar(ds, string(name), Float32, ("station", "time"); deflatelevel = 1)
+                continue
+            end
             LZ = location(output)[3]
             dimension = vertical_dimension(LZ)
             if !haskey(ds.dim, dimension)
@@ -2483,9 +2489,28 @@ function create_section_file(filepath, outputs, placed, config::AbstractRunConfi
     return filepath
 end
 
-@kernel function _gather_columns!(columns, output, @Const(i), @Const(j))
+"""
+    column_output(output)
+
+Whether a section output has one value per column rather than a profile: a field windowed to one
+level in the vertical, such as the free surface `η` on the top face, or one reduced over it.
+"""
+column_output(output) =
+    size(output, 3) == 1 && (location(output)[3] === Nothing || !(indices(output)[3] isa Colon))
+
+"""
+    level_offset(output)
+
+What to add to a level count from 1 to index `output`: zero for a full column, and for a field
+windowed in the vertical the offset of its window — `η` sits at `Nz + 1`.
+"""
+level_offset(output) = level_offset(indices(output)[3])
+level_offset(::Colon) = 0
+level_offset(levels::UnitRange) = first(levels) - 1
+
+@kernel function _gather_columns!(columns, output, @Const(i), @Const(j), offset)
     n, k = @index(Global, NTuple)
-    @inbounds columns[n, k] = output[i[n], j[n], k]
+    @inbounds columns[n, k] = output[i[n], j[n], k + offset]
 end
 
 """
@@ -2499,14 +2524,21 @@ function Oceananigans.write_output!(writer::SectionOutputWriter, simulation)
     grid = model.grid
 
     for (output, columns) in zip(writer.outputs, writer.columns)
-        launch!(architecture(grid), grid, size(columns), _gather_columns!, columns, output, writer.i, writer.j)
+        launch!(architecture(grid), grid, size(columns), _gather_columns!, columns, output, writer.i,
+            writer.j, level_offset(output))
     end
 
     NCDataset(writer.filepath, "a") do ds
         record = length(ds["time"]) + 1
         ds["time"][record] = model.clock.time
         for (name, columns) in pairs(writer.columns)
-            ds[string(name)][:, :, record] = on_architecture(CPU(), columns)
+            variable = ds[string(name)]
+            values = on_architecture(CPU(), columns)
+            if ndims(variable) == 2
+                variable[:, record] = vec(values)
+            else
+                variable[:, :, record] = values
+            end
         end
     end
 

@@ -14,7 +14,7 @@
 
 It writes daily 3D snapshots, an hourly 4 m level, hourly sea level at the three tide gauges and an
 hourly section along the Drammensfjord. `oslofjorden_npzd.jl` adds an
-NPZD model to it. Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+NPZD model to it. `drobak.jl` nests the Drøbak sill in it at 10 m (Drøbak nest, below). Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
 
 ## Preparing and running it
 
@@ -178,8 +178,28 @@ The daily 3D snapshots are 225 MB a record, 164 GB over the run; three-hourly wo
 are what the casts are scored on. The hourly 4 m level, about 100 GB, is the level the FerryBox
 measures, and the surface and current maps are drawn from it. The tide gauges are hourly, six
 samples in a period of MS4 (6.1 h), the shortest constituent analysed. The Drammensfjord section
-is hourly for the tidal exchange over the Svelvik sill. There is no `StationWriter`: each of its
+is hourly for the tidal exchange over the Svelvik sill. The Drøbak nest box is `drobak.jl`'s
+boundary: hourly T, S, u, v and η on 34 × 46 columns, about 1 MB an hour before compression. There is no `StationWriter`: each of its
 stations is an output writer of its own, written every interval, and the casts need no hourly series.
+
+## Drøbak nest
+
+`drobak.jl` runs 10.565–10.650°E, 59.645–59.705°N (the Drøbak Sound, the crest and the pit north of
+it) on 10 m cells and 2 m levels, open to the south, north and west, to see whether a resolved slope
+carries the dense inflow down past the crest without `DownslopeFlow`. Its levels and its
+`max_bottom_gradient = 0.2` meet the Winton et al. (1998) criterion for a resolved overflow: a cell on
+the slope drops about one level. It reads an `oslofjorden.jl` run that wrote the `drobak_nest`
+section:
+
+1. Run `oslofjorden.jl` through the nested period, and set `PARENT_RUN_TAG` in `drobak.jl` to that
+   run's launch tag, the timestamp in its file names.
+2. Its `stations_drobak_nest_<tag>.nc` and the snapshot part holding `drobak.jl`'s `start_date` are
+   read from `fjord_results_root("oslofjorden")`.
+3. `prepare_bathymetry`, `download_initial_state`, `prepare_initial_state`, `download_boundary_data`,
+   `prepare_boundary_data`, `download_atmosphere`, `prepare_atmosphere`, then `run_simulation`.
+   The atmosphere download is the parent's, which already covers this domain.
+
+The grid has about 2.4 million wet cells at a time step of about 1 s.
 
 ## Data the setup uses
 

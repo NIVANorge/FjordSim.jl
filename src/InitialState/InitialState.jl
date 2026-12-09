@@ -8,7 +8,8 @@ export download_initial_state,
     prepare_initial_state,
     NorKystInitialStateConfig,
     NorKystV3InitialStateConfig,
-    TopazInitialStateConfig
+    TopazInitialStateConfig,
+    ParentRunInitialStateConfig
 
 using Oceananigans
 using NCDatasets
@@ -245,5 +246,6 @@ end
 include("norkyst_initial_state.jl")
 include("norkyst_v3_initial_state.jl")
 include("topaz_initial_state.jl")
+include("parent_run_initial_state.jl")
 
 end # module

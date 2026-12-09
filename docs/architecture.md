@@ -143,7 +143,7 @@ raw file's name carries `_linear`, so a cached inverse-distance file is never re
 ### The smoothing stages, and why their order is forced
 
 `smooth_bathymetry_gaps!` runs the topological cleanup every source gets (diagonal pairs, isolated
-sea/land cells), then nine opt-in stages, each skipped when its `smoothing_options` parameter is
+sea/land cells), then ten opt-in stages, each skipped when its `smoothing_options` parameter is
 `false` or zero:
 
 1. `clear_open_boundary_land`
@@ -152,10 +152,11 @@ sea/land cells), then nine opt-in stages, each skipped when its `smoothing_optio
 4. `fill_shallow_spikes`
 5. `snap_partial_bottom_cells` (first pass)
 6. `limit_bottom_slope`
-7. `preserve_sill_depths`
-8. `cap_depths`
-9. `snap_partial_bottom_cells` (second pass)
-10. `raise_open_boundary_pockets`
+7. `limit_bottom_gradient`
+8. `preserve_sill_depths`
+9. `cap_depths`
+10. `snap_partial_bottom_cells` (second pass)
+11. `raise_open_boundary_pockets`
 
 - Topological cleanup first: checkerboard noise would skew the neighbour medians.
 - **Land-mask stages before depth stages**, or the cells about to change would already have
@@ -167,6 +168,10 @@ sea/land cells), then nine opt-in stages, each skipped when its `smoothing_optio
   mainland where the size test never sees it again.
 - Despiking before slope limiting: a spike is the one-cell feature slope limiting would smear into
   its neighbours instead of removing.
+- `limit_bottom_gradient` beside `limit_bottom_slope`: it moves depths the same way, bounding
+  `|d₁ - d₂| / Δ` instead of `|d₁ - d₂| / (d₁ + d₂)`. The gradient is what the Winton et al. (1998)
+  criterion for a resolved dense overflow is stated in: a cell on the slope drops about one level,
+  `Δx · slope ≤ Δz`. The slope factor allows a far steeper drop in deep water.
 - `preserve_sill_depths` after slope limiting, which would raise the channel it carves.
 - `cap_depths` after `preserve_sill_depths`, which would carve the channel a structure closes back
   to the soundings' depth, and before the second snap, which clears the slivers a cap leaves.
@@ -390,6 +395,10 @@ lives here: the endpoints, the variable names, `norkyst_source_grid`, and the do
 longitude/latitude box (`subset_ranges`, `define_output_file`, `write_parameter_chunk!`). A config
 type and its hooks belong to the adapter in the directory of the pipeline that consumes it.
 
+`ParentRun.jl` is the same split for another FjordSim run's output, read by the nested initial-state
+and boundary adapters: the section-box and snapshot readers, and the source files they write, on the
+parent's longitude–latitude grid as a `ProjectedSourceGrid` whose projection is the identity.
+
 `src/DataSources/` holds only datasets more than one pipeline reads. NORA3 (atmosphere), NVE
 (rivers) and Geonorge (bathymetry) each feed one pipeline and stay in its directory.
 
@@ -456,6 +465,8 @@ config, two steps and a one-record file, and a setup starting from it needs no f
   as `FromForcing`. It regrids on the CPU: one record is cheap.
 - The NorKyst adapter downloads with the `NorKyst` module's subsetting, as the forcing's does. Only
   the operational collection (from 2017-02-20) has an adapter.
+- `ParentRunInitialStateConfig` starts a nested run from another FjordSim run's daily snapshot,
+  extracted over the nested box with `u`, `v` averaged to the cell centres (`DataSources/ParentRun.jl`).
 
 ## 12. Rivers (`src/Rivers/`)
 
@@ -638,6 +649,11 @@ a few hundred MB where an hourly interior file would be hundreds of GB.
   hindcast's `ubar_eastward`/`vbar_northward` are already rotated, so
   `norkyst_hindcast_boundary_data.jl` needs no such method; it reads the barotropic pair from the
   `sdepth` files and everything else from `zdepth`.
+- **A nested run's boundary is its parent's hourly `SectionWriter` box** (`ParentRunBoundaryDataConfig`).
+  A section file, not the parent's 3D snapshots: those are daily, and a daily `ubar`/`vbar` has no
+  tide. The parent writes every cell of a box enclosing the nested domain by a cell or two, with `η`;
+  the download extracts it to the parent's own grid and writes `ubar`/`vbar` as depth means of the
+  centred `u`/`v`. Record times are rounded to the hour, as an adaptive step writes each one late.
 
 ## 15. Advection schemes (`src/AdvectionSchemes.jl`)
 

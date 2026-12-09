@@ -82,12 +82,14 @@ end
             :NorKystInitialStateConfig,
             :NorKystV3InitialStateConfig,
             :TopazInitialStateConfig,
+            :ParentRunInitialStateConfig,
             :NVERiversConfig,
             :NVERiver,
             :NorKystBoundaryDataConfig,
             :NorKystHindcastBoundaryDataConfig,
             :NorKystV3BoundaryDataConfig,
             :TopazBoundaryDataConfig,
+            :ParentRunBoundaryDataConfig,
             :NORA3Config,
             :RunConfig,
             :CoupledHydrostaticModel,
@@ -2082,6 +2084,29 @@ end
         split = [1.0 -10.0 NaN; NaN NaN NaN; 1.0 -1000.0 NaN]
         @test steepest_slope(map(v -> v < 0 ? -v : NaN, [-10.0 0.0 -1000.0])) == zero(Float64)
         @test steepest_slope([10.0 30.0]) == 0.5
+    end
+
+    @testset "gradient limiting" begin
+        limit_bottom_gradient = FjordSim.Bathymetry.limit_bottom_gradient
+        steepest_gradient = FjordSim.Bathymetry.steepest_gradient
+
+        # A 60 m drop over one 10 m cell against a limit of 0.2, with a land cell it must not touch.
+        h = [-20.0 -20.0 -20.0 -20.0; -20.0 -80.0 -80.0 -20.0; -20.0 -20.0 1.0 -20.0]
+        Δx = fill(10.0, size(h, 1) - 1, size(h, 2))
+        Δy = fill(10.0, size(h, 1), size(h, 2) - 1)
+        limited = limit_bottom_gradient(h, Δx, Δy; max_bottom_gradient = 0.2)
+        depths = map(v -> v < 0 ? -v : NaN, limited)
+        @test steepest_gradient(depths, Δx, Δy) <= 0.2 * (1 + FjordSim.Bathymetry.SLOPE_LIMIT_TOLERANCE)
+        @test limited[3, 3] == 1.0
+        @test sum(filter(<(0), limited)) ≈ sum(filter(<(0), h))   # volume conserved
+
+        # The spacings are the grid's own metrics: on a latitude-longitude grid Δx shrinks with latitude.
+        grid = LatitudeLongitudeGrid(size = (3, 4, 1), longitude = (10, 10.03), latitude = (59, 59.04), z = (-1, 0))
+        Δx, Δy = FjordSim.Bathymetry.centre_spacings(grid)
+        @test size(Δx) == (2, 4) && size(Δy) == (3, 3)
+        @test Δx[1, 1] ≈ grid.radius * cosd(59.005) * deg2rad(0.01)
+        @test Δx[1, 4] < Δx[1, 1]
+        @test Δy[1, 1] ≈ grid.radius * deg2rad(0.01)
     end
 
     @testset "sill preservation" begin
@@ -4265,6 +4290,103 @@ end
 
             # One plot, one block of rows per edge.
             @test isfile(plot_boundary_data(config, boundary_data_path(config)))
+        end
+    end
+
+    @testset "parent run nesting" begin
+        # A coarse parent writes the section box and the snapshot a nested domain reads; fields
+        # linear in longitude, latitude and depth come back exactly at the nested domain's nodes.
+        mktempdir() do tmp
+            bottom_height = fill(-30.0, 6, 6)
+            bottom_height[1, 1] = 1.0              # a land column of the box, which has no station
+            (; grid) = immersed_test_grid(
+                joinpath(tmp, "parent_bathymetry.nc"); size = (6, 6, 3), halo = (3, 3, 3),
+                z_faces = [-30.0, -20.0, -10.0, 0.0], bottom_height,
+            )
+            λ = Array(Oceananigans.Grids.λnodes(grid, Center()))
+            φ = Array(Oceananigans.Grids.φnodes(grid, Center()))
+            stations = [Station(name = "B-$i-$j", longitude = λ[i], latitude = φ[j]) for i in 1:6, j in 1:6]
+            section = SectionWriter(
+                name = :box, output_file = "box.nc", variables = (:T, :S, :u, :v, :η),
+                stations = vec(stations), interval = 3600.0, overwrite_existing = true, search_radius = 0,
+            )
+            snapshots = SnapshotWriter(
+                name = :ocean, output_file = "snapshots.nc", variables = (:T, :S, :u, :v),
+                interval = 3600.0, split_times = Float64[], overwrite_existing = true,
+            )
+            model = HydrostaticFreeSurfaceModel(grid; tracers = (:T, :S), buoyancy = nothing)
+            set!(model, T = (λ, φ, z) -> λ + φ, S = (λ, φ, z) -> 34 - z / 100,
+                 u = (λ, φ, z) -> (φ - 59) / 10, η = (λ, φ, z) -> (λ - 10) / 10)
+            ocean = Simulation(model; Δt = 3600.0, stop_iteration = 2, verbose = false)
+            config = test_run_config(results_root = tmp, writers = (section, snapshots))
+            for writer in (section, snapshots)
+                attach_writer!((; model = (; ocean)), writer, config, 1)
+            end
+            run!(ocean)
+            start = config.start_date
+
+            (; grid) = immersed_test_grid(
+                joinpath(tmp, "bathymetry.nc"); size = (4, 4, 2), halo = (3, 3, 3),
+                longitude = (10.3, 10.7), latitude = (59.3, 59.7), z_faces = [-30.0, -15.0, 0.0],
+            )
+            λ = Array(Oceananigans.Grids.λnodes(grid, Center()))
+            λᶠ = Array(Oceananigans.Grids.λnodes(grid, Face()))
+            φ = Array(Oceananigans.Grids.φnodes(grid, Center()))
+            z = Array(Oceananigans.Grids.znodes(grid, Center()))
+
+            boundaries = ParentRunBoundaryDataConfig(
+                data_root = tmp, output_directory = "parent_boundary", open_edges = [:south, :north],
+                architecture = :cpu, section_file = FjordSim.Simulations.loop_output_path(section, config, 1),
+                parameters = ["T", "S", "u", "v", "eta", "ubar", "vbar"],
+                start_date = start, stop_date = start + Hour(2),
+            )
+            @test_throws ArgumentError ParentRunBoundaryDataConfig(
+                data_root = tmp, output_directory = "b", open_edges = :south, section_file = "box.nc",
+                parameters = ["w"], start_date = start, stop_date = start + Hour(2),
+            )
+            @test_throws "download_boundary_data" regrid_boundary_data(grid, boundaries)
+            FjordSim.BoundaryData.fetch_boundary_data(grid, boundaries)
+            result = regrid_boundary_data(grid, boundaries)
+            @test result.times == [start, start + Hour(1), start + Hour(2)]
+            NCDataset(result.output_file) do ds
+                @test ds["south_T"][:, 2, 1] ≈ λ .+ φ[1]
+                @test ds["north_T"][:, 1, 1] ≈ λ .+ φ[end]
+                @test ds["south_S"][1, :, 1] ≈ 34 .- z ./ 100
+                @test ds["south_eta"][:, 1] ≈ (λ .- 10) ./ 10
+                # The faces on the closed east and west walls are holes the load fills.
+                @test ds["south_u"][2:end-1, 2, 1] ≈ fill((φ[1] - 59) / 10, length(λᶠ) - 2)
+                @test ds["south_ubar"][2:end-1, 1] ≈ fill((φ[1] - 59) / 10, length(λᶠ) - 2)
+                @test all(abs.(ds["south_vbar"][:, 1]) .< 1e-6)
+            end
+
+            # A box that does not reach past the domain is refused.
+            wide = immersed_test_grid(
+                joinpath(tmp, "wide.nc"); size = (4, 4, 2), longitude = (10.0, 10.7), latitude = (59.3, 59.7),
+            ).grid
+            @test_throws "does not enclose" FjordSim.BoundaryData.fetch_boundary_data(wide, ParentRunBoundaryDataConfig(
+                data_root = tmp, output_directory = "wide", open_edges = :south, section_file = boundaries.section_file,
+                parameters = ["T"], start_date = start, stop_date = start + Hour(2),
+            ))
+
+            initial = ParentRunInitialStateConfig(
+                data_root = tmp, output_directory = "parent_initial",
+                snapshot_files = [FjordSim.Simulations.loop_output_path(snapshots, config, 1)],
+                parameters = ["T", "S", "u", "v"], start_date = start + Hour(1),
+            )
+            @test_throws "download_initial_state" regrid_initial_state(grid, initial, initial.start_date)
+            FjordSim.InitialState.fetch_initial_state(grid, initial, initial.start_date)
+            state = regrid_initial_state(grid, initial, initial.start_date)
+            @test state.date == start + Hour(1)
+            @test_throws "No snapshot record" FjordSim.InitialState.fetch_initial_state(
+                grid, initial, start + Hour(5),
+            )
+            NCDataset(state.output_file) do ds
+                # The tracers have been advected for an hour; their vertical structure and the
+                # land-free domain are what the regridding must keep.
+                @test !any(ismissing, ds["T"][:, :, :, 1])
+                @test ds["S"][2, 2, :, 1] ≈ 34 .- z ./ 100 rtol = 1e-3
+                @test size(ds["u"]) == (5, 4, 2, 1)
+            end
         end
     end
 end
@@ -6894,7 +7016,7 @@ end
         writer = SectionWriter(
             name = :section,
             output_file = "section.nc",
-            variables = (:T, :u),
+            variables = (:T, :u, :η),
             stations = [Station(name = "land", longitude = 10.125, latitude = 59.125),
                         Station(name = "middle", longitude = 10.625, latitude = 59.375),
                         Station(name = "outside", longitude = 12.0, latitude = 59.5)],
@@ -6905,7 +7027,7 @@ end
         @test FjordSim.Simulations.output_path_trait(writer) isa FjordSim.Simulations.NamesOutputFile
 
         model = HydrostaticFreeSurfaceModel(grid; tracers = (:T, :S), buoyancy = nothing)
-        set!(model, T = (λ, φ, z) -> λ + φ + z, u = (λ, φ, z) -> φ)
+        set!(model, T = (λ, φ, z) -> λ + φ + z, u = (λ, φ, z) -> φ, η = (λ, φ, z) -> λ - 10)
         ocean = Simulation(model; Δt = 1.0, stop_iteration = 2, verbose = false)
         config = test_run_config(results_root = directory, writers = (writer,))
         # `attach_writer!` reaches the ocean through the coupled simulation's `model.ocean`.
@@ -6923,7 +7045,10 @@ end
             for (n, (i, j)) in enumerate(zip(ds["i"][:], ds["j"][:]))
                 @test ds["T"][n, :, end] ≈ interior(model.tracers.T, i, j, :)
                 @test ds["u"][n, :, end] ≈ interior(u_centred, i, j, :)
+                # One value per column for the free surface, read from its own top-face window.
+                @test ds["η"][n, end] ≈ interior(model.free_surface.displacement)[i, j, 1]
             end
+            @test NCDatasets.dimnames(ds["η"]) == ("station", "time")
             @test (ds["i"][1], ds["j"][1]) != (1, 1)
         end
     end

@@ -152,6 +152,10 @@ across fjords.
   It is not free in a fjord. Each steep pair is moved symmetrically, so the deep cell of a trench
   one or two cells wide is raised once per shallow neighbour: on `oslofjorden_validation` 0.25 took
   34 m off Vestfjorden at Fl1 and 24 m off the channel at Hm4, where 0.5 takes 8 m and 4 m.
+- `max_bottom_gradient`: `limit_bottom_gradient` limit on `|d₁ - d₂| / Δ`, the depth difference
+  between adjacent sea cells over the distance between their centres. `0.0` disables it. For a grid
+  fine enough to carry a dense current down a slope: the level thickness over the cell size keeps
+  each cell's drop to about one level.
 - `preserve_sills`: Run `preserve_sill_depths` after slope limiting, deepening the fewest cells needed
   for every pair of basins the grid resolves to be connected as deep as the native grid connects
   them. `false` disables the stage.
@@ -201,6 +205,7 @@ Base.@kwdef mutable struct DybdedataConfig <: AbstractBathymetryConfig
     spike_ratio::Float64 = 0.0
     minimum_cell_fraction::Float64 = 0.0
     max_slope_factor::Float64 = 0.0
+    max_bottom_gradient::Float64 = 0.0
     preserve_sills::Bool = false
     depth_caps::Vector{DepthCap} = DepthCap[]
     raise_boundary_pockets::Bool = false
@@ -256,6 +261,7 @@ smoothing_options(config::DybdedataConfig) = (;
     spike_ratio = config.spike_ratio,
     minimum_cell_fraction = config.minimum_cell_fraction,
     max_slope_factor = config.max_slope_factor,
+    max_bottom_gradient = config.max_bottom_gradient,
     minimum_depth = config.minimum_depth,
     preserve_sills = config.preserve_sills,
     depth_caps = config.depth_caps,

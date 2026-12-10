@@ -14,7 +14,7 @@
 
 It writes daily 3D snapshots, an hourly 4 m level, hourly sea level at the three tide gauges and an
 hourly section along the Drammensfjord. `oslofjorden_npzd.jl` adds an
-NPZD model to it. `drobak.jl` nests the Drøbak sill in it at 10 m (Drøbak nest, below). Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+NPZD model to it. `drobak.jl` nests the Drøbak sill in it at 20 m (Drøbak nest, below). Problems with the simulation are in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
 
 ## Preparing and running it
 
@@ -185,11 +185,12 @@ stations is an output writer of its own, written every interval, and the casts n
 ## Drøbak nest
 
 `drobak.jl` runs 10.565–10.650°E, 59.645–59.705°N (the Drøbak Sound, the crest and the pit north of
-it) on 10 m cells and 2 m levels, open to the south, north and west, to see whether a resolved slope
-carries the dense inflow down past the crest without `DownslopeFlow`. Its levels and its
-`max_bottom_gradient = 0.2` meet the Winton et al. (1998) criterion for a resolved overflow: a cell on
-the slope drops about one level. It reads an `oslofjorden.jl` run that wrote the `drobak_nest`
-section:
+it) on 20 m cells and 2 m levels, open to the south, north and west, to see whether a finer slope
+carries the dense inflow down past the crest. The Winton et al. (1998) criterion for a resolved
+overflow, a cell on the slope dropping about one level, needs a gradient of 0.1 at 20 m. Limiting
+the bathymetry to that cut the sill to 24.8 m (chart 19-20 m) and filled the Hm4 pit from 84 to
+68 m, so the limit is 0.2: the sill stays at 20.0 m, a cell can drop two levels, and `DownslopeFlow`
+runs as in the parent. It reads an `oslofjorden.jl` run that wrote the `drobak_nest` section:
 
 1. Run `oslofjorden.jl` through the nested period, and set `PARENT_RUN_TAG` in `drobak.jl` to that
    run's launch tag, the timestamp in its file names.
@@ -201,7 +202,7 @@ section:
    extract the parent's files; `prepare_atmosphere` reads the parent's NORA3 download, which covers
    this domain.
 
-The grid has about 2.4 million wet cells at a time step of about 1 s.
+The grid has about 0.67 million wet cells.
 
 ## Data the setup uses
 

@@ -38,12 +38,11 @@
 #
 # # What follows `examples/oslofjorden/oslofjorden.jl`, and what does not
 #
-# The physics is `oslofjorden.jl`'s, scaled to this grid, including what the Oslofjord validation
-# measured: bounded WENO for salinity, CATKE's `minimum_tke` at 7e-7, the biharmonic tracer
-# diffusivity κ at 0, and 5.06 m levels between 41 and 132 m. Each is argued beside its value. Two
-# things of the validation run do not carry over. Its boundary tide correction was fitted to the
-# Norkyst-v3 hindcast at Viker, while this box reads the operational NorKyst-800m and holds no tide
-# gauge. Its initial state is a previous run's, which a first run of this box cannot have.
+# The physics is `oslofjorden.jl`'s, scaled to this grid: bounded WENO for salinity, CATKE's
+# `minimum_tke` at 7e-7, the biharmonic tracer diffusivity κ at 0, and 5.06 m levels between 41 and
+# 132 m. Each is argued beside its value. The boundary tide correction does not carry over: it is
+# fitted to the Norkyst-v3 hindcast at Viker, while this box reads the operational NorKyst-800m and
+# holds no tide gauge.
 
 using FjordSim
 using Oceananigans
@@ -56,30 +55,23 @@ using Dates: DateTime, Day, Month, Second
 
 data_root = fjord_data_root("lista")
 FT = Float32
-# 1 January 2024 to 1 October 2025: 366 + 273 days. The hourly NorKyst-800m collection ends on
-# 2025-10-05 on thredds.met.no, so this is the last whole month the boundary data covers. Every
-# dataset below is downloaded and prepared for the same period.
+# The hourly NorKyst-800m collection ends on 2025-10-05 on thredds.met.no, so this is the last whole
+# month the boundary data covers. Every dataset below is downloaded and prepared for the same period.
 start_date = DateTime(2024, 1, 1)
 stop_date = DateTime(2025, 10, 1)
 # `oslofjorden.jl`'s levels from a 1 m surface cell stretching by 1.25, with 41-132 m split into
-# eighteen 5.06 m levels as in `examples/oslofjorden/oslofjorden.jl`. There five 11-27 m levels let
-# WENO's implicit vertical diffusion, ~|w|Δz, mix the sill basins at 5-10 times CATKE's κ, and the
-# split cut the Drammensfjord's salt-budget diffusivity below 41 m by 2.6-7.7 times in 60 days. The
-# mechanism is not specific to that grid. Here it acts wherever the levels are thick, so on the sill
-# basins of Fedafjorden and Rosfjorden where they reach below 41 m, and on the coastal current's
-# lower interface. Unmeasured on this grid.
+# eighteen 5.06 m levels. Thick levels let WENO's implicit vertical diffusion, ~|w|Δz, mix basins at
+# several times CATKE's κ, so the split is wanted wherever the levels would be thick: the sill basins
+# of Fedafjorden and Rosfjorden below 41 m, and the coastal current's lower interface.
 #
 # Below 132 m, `oslofjorden.jl`'s 33.5 m layers rather than thicker ones, for the same reason: the
 # trench slope is where the coastal current meets the Atlantic water under it.
 # They stop at -433.5 m, short of the deepest sounding (gate 1 in the header). Binned per model
 # cell, the raw Geonorge soundings reach below -433.5 m in only a few cells, all on the southern
 # open edge, and by at most about 9 m. A layer to -467 m would leave those as thin, isolated pits
-# beside the open boundary, the kind that sat at the freezing point for most of the Oslofjord
-# validation run, walled on three sides beside the edge. Cut at -433.5 m,
-# `PartialCellBottom` clamps them to the face, inside the boundary sponge. It also keeps `grid.Lz`,
-# which sets the barotropic substep through `sqrt(g·Lz)`, to water that exists.
-#
-# 38 levels on 123 x 100 columns is 0.47 M cells.
+# beside the open boundary, walled on three sides, where water can sit at the freezing point. Cut
+# at -433.5 m, `PartialCellBottom` clamps them to the face, inside the boundary sponge. It also
+# keeps `grid.Lz`, which sets the barotropic substep through `sqrt(g·Lz)`, to water that exists.
 z_faces = vcat(
     [-433.5, -400.0, -366.5, -333.0, -299.5, -266.0, -232.5, -199.0, -165.5],
     range(-132.0, -41.0; length = 19),
@@ -113,8 +105,7 @@ FjordConfig(
         contour_stride        = 10,
         interpolation_passes  = 1,
         major_basins          = 1,
-        # 5 m rather than 2, keeping out the 2-3 m cells that overheated in the Oslofjord validation
-        # run (see CATKE below). Against 2 m it changes 148 cells, by at most 10 m.
+        # 5 m rather than 2, keeping out the 2-3 m cells that overheat (see CATKE below).
         minimum_depth         = 5.0,
         # Off. The coast runs into the eastern open edge, which is land for its northern two thirds,
         # and the stage floods outwards from the water along the whole edge band. It would advance
@@ -126,8 +117,7 @@ FjordConfig(
         # Must equal the `minimum_fractional_cell_height` the grid gives `PartialCellBottom`.
         minimum_cell_fraction = 0.2,
         # 0.4 rather than Oslofjord's 0.5, as on the Moro setup: upslope w in the thin levels over
-        # the steepest slopes limits the time step. Against 0.5 it changes 72 more cells by over
-        # 10 m (494 of 7173) and leaves the volume unchanged. Here the limit acts on the trench slope
+        # the steepest slopes limits the time step. Here the limit acts on the trench slope
         # and the fjord walls, which drop 100-300 m within a cell or two. Compare `bathymetry.png`
         # with the raw soundings before trusting it.
         max_slope_factor      = 0.4,
@@ -161,8 +151,7 @@ FjordConfig(
         # column; the log of `add_rivers` states how many each got.
         maximum_inflow_velocity = 1.0e-3,
         # Overrides, keyed by each mouth's terminal ELVIS `vassdragsnr` (from the discovery).
-        # A gauge's daily series is the river's inflow, so its floods reach the fjord. Every
-        # series named here was checked for daily values over the run window.
+        # A gauge's daily series is the river's inflow, so its floods reach the fjord.
         outlets = [
             # Røynestad (25.85.0), 1139 km². Kvina is regulated by Sira-Kvina, which diverts
             # its upper catchment to Sira: the gauge's 2024-2025 mean is 20.7 m³/s against
@@ -226,30 +215,24 @@ FjordConfig(
         closure            = BoundarySponge(
             base = (
                 # The floor sets a background κ = 0.098·e_min/N wherever CATKE's own `e` is
-                # weaker. On Oslofjord that was 85 % of wet cells. With N measured from NorKyst
-                # columns in the trench here (February and August 2024), 7e-7 gives 4e-6 m² s⁻¹
-                # in the summer pycnocline and 1-3e-5 below 100 m. Oceananigans' default of
-                # 1e-9 gives 1e-8, below molecular heat diffusion, so it means no background
-                # mixing at all.
+                # weaker. With N from NorKyst columns in the trench, 7e-7 gives 4e-6 m² s⁻¹ in the
+                # summer pycnocline and 1-3e-5 below 100 m. Oceananigans' default of 1e-9 gives
+                # 1e-8, below molecular heat diffusion, so it means no background mixing at all.
                 # The open part of the box is flushed by the coastal current within days, so
                 # there the floor hardly matters. It matters in the sill basins of Fedafjorden
                 # and Rosfjorden.
                 #
-                # 7e-7, as in `oslofjorden.jl`. In the Oslofjord's 2014-15 validation run 7e-6
-                # mixed the water columns towards uniform and freshened the sill basins. Over
-                # 640 days at 7e-7 the salinity RMSE against 216 casts was 1.73 g/kg and the
-                # temperature RMSE 1.22 °C, and summer heat no longer reached too deep. The cost
-                # was overheating in 2-3 m deep cells, which `minimum_depth = 5.0` keeps out of
-                # this box.
-                # Unmeasured here: check `e` against the floor in the snapshots.
+                # 7e-7, as in `oslofjorden.jl`: a larger floor mixes the water columns towards
+                # uniform and freshens the sill basins, while 7e-7 keeps summer heat from reaching
+                # too deep. Cells 2-3 m deep overheat at this floor, which `minimum_depth = 5.0`
+                # keeps out of this box. See `examples/oslofjorden/README.md`.
                 CATKEVerticalDiffusivity(FT; minimum_tke = 7e-7),
                 # Oslofjord's ν = 2e4 m⁴ s⁻¹ scaled by (490/193)⁴. That keeps the same damping
                 # times: about 74 min for the 2Δx mode and about 52 h for an 8Δx (4 km) eddy. The
                 # explicit limit Δt ≤ Δx⁴/32ν₄ is 2200 s.
                 #
-                # κ is 0, as in `examples/oslofjorden/oslofjorden.jl`. There κ = 2e3 left the
-                # deep-basin salt budgets and the stations unchanged over 60 days, but
-                # overshot at fronts and left 169 wet cells below 0 g/kg, against none at κ = 0.
+                # κ is 0, as in `examples/oslofjorden/oslofjorden.jl`: a nonzero biharmonic κ
+                # overshoots at fronts and leaves wet cells below 0 g/kg.
                 HorizontalScalarBiharmonicDiffusivity(FT; ν = 8e5, κ = 0),
             ),
             # 8 cells, about 4 km, against Oslofjord's 16 cells (3.2 km). Sixteen would cover
@@ -266,7 +249,7 @@ FjordConfig(
         # NamedTuple has to name `e`, or CATKE's TKE falls back to `Centered()`.
         #
         # T and S upwinded horizontally around the river mouths, as on the Moro setup, where WENO
-        # across a mouth's fresh front made water saltier than any source and a 2 m column −1 °C.
+        # across a mouth's fresh front overshoots the range of the source waters.
         # Three cells is WENO5's stencil, so no face outside reconstructs across a river column.
         tracer_advection   = (
             T = RiverMouthAdvection(interior = WENO(FT), width_cells = 3, narrow_cells = false),
@@ -321,8 +304,7 @@ FjordConfig(
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
         callbacks = (ProgressCallback(name = :progress, interval = 1hour, report = progress),),
-        # The advective CFL limits Δt here, not `max_time_step`: Oslofjord's validation run took
-        # 25-32 s steps at 193 m, so this grid should take roughly 2.5 times that.
+        # The advective CFL limits Δt here, not `max_time_step`.
         time_stepping = AdaptiveTimeStep(
             initial_time_step    = 1second,
             cfl                  = 0.3,

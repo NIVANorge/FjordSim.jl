@@ -1,7 +1,7 @@
 # Rogaland: the coast from Jæren to the south end of Bømlo (4.46-6.61°E, 58.83-59.65°N), with
 # Boknafjorden and the Ryfylke fjords, Karmsundet and the mouth of the Hardangerfjord system. A
 # NorKyst-800m initial state, hourly NorKyst-800m data on the open western, southern and northern
-# edges, NVE rivers and NORA3 atmosphere with snowfall, run over 2023 with T and S only.
+# edges, NVE rivers and NORA3 atmosphere with snowfall, with T and S only.
 #
 # # Preparing and running it
 #
@@ -74,13 +74,11 @@ using Oceananigans.Grids: λnodes, φnodes, Center
 # There the chart's depth areas are the shoreline: water outside them is land.
 #
 # Fjords whose sound is narrower than a cell come out of the 400 m regrid as basins of their own,
-# and `major_basins = 1` deletes them as if they were lakes: 683 cells the chart has as sea, four
-# fjords of 48-218 cells among them. `ConnectedFjords` joins them to the sea instead, through
-# channels of 1-2 cells, 5-48 m deep: five basins of 4-174 cells, Skjoldafjorden the largest. Every
-# water body the domain keeps is joined to the sea inside it, so the rest are land: two fjords that
-# reach the sea only beyond the northern edge, one of 77 cells whose only short way to the sea runs
-# along that edge's boundary row, and a charted 19-cell basin at 5.28°E 59.49°N, 1.6 km from the sea
-# on the native grid too.
+# and `major_basins = 1` deletes them as if they were lakes. `ConnectedFjords` joins them to the sea
+# instead, through channels of a few cells. Every water body the domain keeps is joined to the sea
+# inside it, so the rest are land: fjords that reach the sea only beyond the northern edge, a basin
+# whose only short way to the sea runs along that edge's boundary row, and small charted basins that
+# the native grid does not join to the sea either.
 
 """
     ConnectedFjords(source, chart_shoreline_east_of, minimum_basin_cells, maximum_channel_cells)
@@ -343,8 +341,6 @@ monthly_splits = [(start_date + Month(month) - start_date) / Second(1) for month
 # (gate 1 in the header). If the thin levels hold the time step
 # down over the steep fjord walls, as on `examples/moro/moro.jl`, 10 m levels between 41 and 131 m
 # are that setup's answer.
-#
-# 46 levels on 305 x 228 columns is 3.2 M cells.
 z_faces = vcat(
     -707.5,
     range(-668.0, -165.5; step = 33.5),
@@ -380,8 +376,8 @@ FjordConfig(
             interpolation_passes  = 1,
             # 5 m rather than Oslofjord's 2, as on `examples/lista/lista.jl`. A river enters
             # through the top cell of its columns, and the shallower the column the less salt
-            # water there is to take it: in the Oslofjord runs, 2-3 m columns beside a river mouth
-            # are where WENO drove salinity below TEOS10's floor, and where the water overheated.
+            # water there is to take it: 2-3 m columns beside a river mouth are where WENO drives
+            # salinity below TEOS10's floor, and where the water overheats.
             minimum_depth         = 5.0,
             # Off, unlike Oslofjord's 5: the Jæren coast runs into the southern edge and Bømlo into
             # the northern one, and the stage floods outwards along the whole edge band.
@@ -423,8 +419,7 @@ FjordConfig(
         # The vertical Courant bound on the 1 m top cell: 1 mm/s is w·Δt/Δz = 0.18 at the 3-minute
         # `max_time_step`.
         maximum_inflow_velocity = 1.0e-3,
-        # Overrides, keyed by each mouth's terminal ELVIS `vassdragsnr`. Every series named here has
-        # daily values on at least 362 days of 2023.
+        # Overrides, keyed by each mouth's terminal ELVIS `vassdragsnr`.
         #
         # Suldal, Ulla and Årdal keep their catchment normals. Ulla-Førre transfers 300-2000 km² of
         # each to Blåsjø, and that water reaches the sea through Hylen kraftstasjon at the head of
@@ -477,13 +472,13 @@ FjordConfig(
         buoyancy           = SeawaterBuoyancy(FT, equation_of_state = TEOS10EquationOfState(FT)),
         closure            = BoundarySponge(
             base = (
-                # 7e-7, as in `oslofjorden.jl`, where 7e-6 left the surface layer too salty and too
-                # weakly stratified. Unmeasured here: check `e` against the floor.
+                # 7e-7, as in `oslofjorden.jl`, where a larger floor leaves the surface layer too
+                # salty and too weakly stratified.
                 CATKEVerticalDiffusivity(FT; minimum_tke = 7e-7),
                 # Oslofjord's 9.4e3 m⁴ s⁻¹ scaled by (400/160)⁴, which keeps its 72 min damping of
                 # the 2Δx mode. The explicit limit Δt ≤ Δx⁴/32ν₄ is 2100 s at the narrowest 397 m.
                 #
-                # κ is 0, as there: κ = 2e3 overshot at fronts and left wet cells below 0 g/kg.
+                # κ is 0, as there: a nonzero κ overshoots at fronts and leaves wet cells below 0 g/kg.
                 HorizontalScalarBiharmonicDiffusivity(FT; ν = 3.7e5, κ = 0),
             ),
             # Oslofjord's 3.2 km.
@@ -494,7 +489,7 @@ FjordConfig(
             diffusivity = 62.5,
         ),
         # As in `oslofjorden.jl`: T and S upwinded horizontally within WENO5's three-cell stencil
-        # of every river column and in coastal columns, where WENO across a fresh front left
+        # of every river column and in coastal columns, where WENO across a fresh front leaves
         # cells colder or saltier than any neighbour; salinity's WENO bounded, against
         # TEOS10's -32 psu floor. A NamedTuple leaves any tracer it omits on `Centered()`, so it
         # names CATKE's `e` as well.

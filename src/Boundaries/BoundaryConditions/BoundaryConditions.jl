@@ -58,11 +58,9 @@ end
 
 Quadratic drag on `u` and `v` at the bottom, at the given dimensionless drag `coefficient`.
 
-Needs neither the grid nor the forcing — all four of `u_quadratic_bottom_drag`,
-`v_quadratic_bottom_drag`, `u_immersed_bottom_drag` and `v_immersed_bottom_drag` are discrete-form
-functions taking the coefficient as their parameter — which is exactly why it is separable from the
-surface half. NumericalEarth's drag also adds an unresolved background speed `ub` in quadrature to the
-resolved one; it is zero here, which is the plain `-μ |u| u` drag.
+Needs neither the grid nor the forcing: the four NumericalEarth drag functions are discrete-form
+and take the coefficient as their parameter. NumericalEarth's drag also adds an unresolved background
+speed `ub` in quadrature to the resolved one; it is zero here, which is the plain `-μ |u| u` drag.
 
 **Both halves are required, and the `bottom` one alone does nothing on a fjord.** A `bottom` condition
 acts at the *underlying* grid's floor, and `u_quadratic_bottom_drag` hardcodes that level's index,
@@ -98,11 +96,9 @@ end
 
 The air-sea surface and the drag bottom together, as one nested named tuple.
 
-Kept as the merge of `air_sea_flux_boundary_conditions` and
-`quadratic_bottom_drag_boundary_conditions` rather than as their common ancestor: the two halves
-share no computation, and a setup usually wants them as two independent configs it can swap one at a
-time. This remains the one place the whole `(u, v, T, S)` top-and-bottom shape is stated in a single
-expression, which is what the tests assert against.
+The merge of `air_sea_flux_boundary_conditions` and `quadratic_bottom_drag_boundary_conditions`;
+the two halves share no computation. This is the one place the whole `(u, v, T, S)` top-and-bottom
+shape is stated in a single expression.
 """
 top_bottom_boundary_conditions(; grid, bottom_drag_coefficient) = recursive_merge(
     air_sea_flux_boundary_conditions(grid),
@@ -116,8 +112,7 @@ top_bottom_boundary_conditions(; grid, bottom_drag_coefficient) = recursive_merg
 One `AbstractBoundaryConditionConfig`'s contribution, as a nested named tuple keyed by field and
 then by side: `(u = (top = …, bottom = …), T = (top = …,))`.
 
-The per-piece hook. Named for what it returns — the per-field *sides* that
-`model_boundary_conditions` materializes — rather than `boundary_conditions`, which would shadow
+The per-piece hook. Not named `boundary_conditions`, which would shadow
 `Oceananigans.Fields.boundary_conditions`.
 
 `boundary_data_config` is the setup's `AbstractBoundaryDataConfig`, or `nothing` — what a piece reads
@@ -125,9 +120,8 @@ The per-piece hook. Named for what it returns — the per-field *sides* that
 
 `boundaries` is the prepared open-boundary state — the `NamedTuple` of reduced `FieldTimeSeries`
 `FjordSim.BoundaryData.boundary_series` returns, or `nothing` for a setup with no boundary data. Passed
-in rather than read here for the same reason `forcing` is: `build_simulation` is where the
-`start_date` every time axis is zeroed at is known, and a config that read the file itself would
-have to be told that instant a second time.
+in rather than read here because `build_simulation` is where the `start_date` every time axis is
+zeroed at is known.
 
 The five-argument form is the fallback, and forwards to the six-argument one *without* `boundaries`,
 so a boundary config that ignores the prepared state — the built-in `AirSeaFluxes` and
@@ -145,15 +139,10 @@ boundary_condition_sides(config, grid, forcing, boundary_data_config, tracers, b
 
 The air-sea exchange surface: wind stress on `u` and `v`, heat flux on `T` and salt flux on `S`.
 
-Carries no fields — the flux fields are allocated per grid, and everything that writes into them is
-NumericalEarth's business. See `air_sea_flux_boundary_conditions` for why the tracer top conditions
-carry a `FreshwaterExchange` rather than being bare flux conditions, and why a third tracer gets no
-top condition here. A biogeochemical tracer's surface condition belongs in its own
-`AbstractBoundaryConditionConfig`.
-
-Split from the bottom drag it used to be fused with, because the two are independent scientific
-statements sharing no computation: a setup can change its drag law, or drop drag entirely, without
-restating the surface.
+Carries no fields — the flux fields are allocated per grid, and NumericalEarth writes into them.
+See `air_sea_flux_boundary_conditions` for why the tracer top conditions carry a `FreshwaterExchange`
+and why a third tracer gets no top condition here. A biogeochemical tracer's surface condition
+belongs in its own `AbstractBoundaryConditionConfig`.
 """
 struct AirSeaFluxes <: AbstractBoundaryConditionConfig end
 

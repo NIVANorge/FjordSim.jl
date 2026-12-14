@@ -1,7 +1,6 @@
 # The Mjøsa setup: a closed freshwater lake, with NVE lake depth-map bathymetry, NVE rivers — the
 # Vorma outflow closing the water budget on the observed lake level — and NORA3 atmosphere, on a
-# 266 x 456 x 38 grid of 200 m cells covering 10.36-11.34°E, 60.36-61.18°N. It runs the calendar
-# year 2025 from a lake at rest.
+# 266 x 456 x 38 grid of 200 m cells covering 10.36-11.34°E, 60.36-61.18°N.
 #
 # z = 0 is the lake surface, 123 m above sea level and regulated between about 120 and 123 m; the
 # depth map's depths are below it. No edge is open, and the water is fresh (S = 0 throughout).
@@ -153,7 +152,7 @@ FjordConfig(
         buoyancy           = SeawaterBuoyancy(FT, equation_of_state = TEOS10EquationOfState(FT)),
         # No `BoundarySponge`: no edge is open.
         closure            = (
-            # Oslofjorden's measured background-mixing floor (`oslofjorden.jl`).
+            # The background-mixing floor of `oslofjorden.jl`.
             CATKEVerticalDiffusivity(FT; minimum_tke = 7e-7),
             # Oslofjorden's 2e4 on 193 m cells scaled by (200/193)⁴: the 2Δx mode e-folds in
             # Δx⁴/16ν₄ = 72 min, and the explicit limit Δx⁴/32ν₄ = 2170 s is far above

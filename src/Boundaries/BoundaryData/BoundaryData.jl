@@ -85,8 +85,7 @@ its intermediate files into. Defined for every `AbstractBoundaryDataConfig`, so 
 inherits path resolution; one without those fields overloads them. An absolute field is returned
 unchanged.
 
-The edge is *not* in the filename: every variable in the file is prefixed with its side, so one file
-holds however many boundaries a setup opens.
+The edge is not in the filename: every variable in the file is prefixed with its side.
 """
 boundary_data_path(config::AbstractBoundaryDataConfig) = joinpath(config.data_root, config.output_file)
 boundary_data_directory(config::AbstractBoundaryDataConfig) =
@@ -118,9 +117,7 @@ is_surface_boundary_variable(name) = String(name) in SURFACE_BOUNDARY_VARIABLES
 The model location a boundary variable has *before* the edge dimension is reduced away — the
 staggering that decides which node row it is sampled at and which NetCDF dimension it is written on.
 
-Separate from `data_location`, which serves the interior forcing file: that one has no surface
-variables and no notion of `ubar`/`vbar`, and widening it would change what `forcing_from_file`
-reads.
+Separate from `data_location`, which serves the interior forcing file and has no surface variables.
 """
 function boundary_full_location(name)
     variable = Symbol(name)
@@ -137,18 +134,14 @@ end
 
 The prepared variable's name in the boundary file: its side, an underscore, and the FjordSim
 variable name — `boundary_variable_name(:south, "T") == "south_T"`.
-
-The side is in the name rather than in the filename so one file holds however many boundaries a
-setup opens.
 """
 boundary_variable_name(edge::Symbol, name) = string(validate_open_edge(edge), "_", name)
 
 # --- Edge dispatch ---
 #
-# One method per edge and a catch-all that raises, rather than a four-branch `if`. `first`/`last`
-# select the boundary node along the cross-edge axis: south and west are the low end of their axis,
-# north and east the high end, for a Center row and a Face row alike (the Face node list is one
-# longer, and its boundary node is still its first or last).
+# `first`/`last` select the boundary node along the cross-edge axis: south and west are the low end
+# of their axis, north and east the high end, for a Center row and a Face row alike (the Face node
+# list is one longer, and its boundary node is still its first or last).
 
 """
     boundary_node_selector(::Val{edge})
@@ -182,9 +175,9 @@ boundary_along_axis(::Val{edge}) where {edge} =
 The reduced Oceananigans location of a boundary variable's `FieldTimeSeries`: the cross-edge
 horizontal location becomes `Nothing`, and a surface variable's vertical location is `Nothing` too.
 
-These are exactly the reduced flavours `Oceananigans.BoundaryConditions.getbc` accepts as a boundary
-condition — `XZFTS` for a south or north edge, `YZFTS` for west or east — which is what lets the
-boundary condition pass a series straight through with no discrete-form wrapper.
+These are the reduced flavours `Oceananigans.BoundaryConditions.getbc` accepts as a boundary
+condition — `XZFTS` for a south or north edge, `YZFTS` for west or east — so the boundary condition
+can use a series directly.
 """
 function boundary_location(::Val{edge}, name) where {edge}
     LX, LY, LZ = boundary_full_location(name)
@@ -199,8 +192,7 @@ the boundary runs along, then `Nz` unless the variable is a surface one, then `t
 
 The along-boundary dimension is staggered with the variable — `south_u` and `south_ubar` are on
 `Nx_faces`, everything else on a south edge is on `Nx`. All six spatial dimensions are defined in
-every boundary file (`define_forcing_dimensions!`), so adding a second edge writes new variables
-into an unchanged dimension set.
+every boundary file (`define_forcing_dimensions!`).
 """
 function boundary_dimension_names(::Val{edge}, name) where {edge}
     LX, LY, _ = boundary_full_location(name)
@@ -244,8 +236,8 @@ the edge, and the single cross-edge node the boundary sits at.
 
 A Face-located variable across the edge (`v` on a south edge, `u` on a west one) lands exactly on the
 domain boundary, which is the face the open condition writes. A Center-located one is sampled at the
-first interior cell centre rather than at the halo centre just outside it — half a cell, ~200 m on
-the Oslofjord grid, against an 800 m source: below the resolution of the data being interpolated.
+first interior cell centre rather than at the halo centre just outside it, half a cell away, which is
+below the resolution of the source data.
 """
 function boundary_target_nodes(::Val{edge}, target_grid, LX, LY) where {edge}
     select = boundary_node_selector(Val(edge))
@@ -267,17 +259,14 @@ The longitude/latitude box a download needs to cover the boundary rows: for one 
 along it and a `margin`-degree band around the edge itself across it; for several, the smallest box
 containing each of their bands.
 
-A thin band rather than the whole domain box, because the boundary file is hourly: the full box at
-24 records a day is more than twenty times the interior download, while the band is a tenth of the
-box. `margin` must still leave room for the source cells surrounding the boundary row, since the
-interpolation is bilinear.
+A thin band rather than the whole domain box, because the boundary file is hourly. `margin` must
+still leave room for the source cells surrounding the boundary row, since the interpolation is
+bilinear.
 
-**That saving is a single-edge one.** Two opposite edges, or a domain in the open ocean naming all
-four, have bands whose bounding box is the whole domain plus the margin — so a multi-edge download is
-the full box at hourly cadence, and the interior of it is downloaded and never read. Keeping it one
-box is what lets `boundary_time_steps` and `boundary_source_grid` stay single-file hooks and
-`prepare_boundary_data` interpolate every edge from one source. Per-edge downloads would be the
-optimization, at the price of both hooks becoming per-edge.
+The saving holds for a single edge only: two opposite edges, or all four, have a bounding box of the
+whole domain plus the margin, so the interior is downloaded and never read. One box keeps
+`boundary_time_steps` and `boundary_source_grid` single-file hooks, so `prepare_boundary_data`
+interpolates every edge from one source.
 """
 function boundary_domain(edges, target_grid, margin)
     boxes = [boundary_domain(Val(edge), target_grid, margin) for edge in lateral_edges(edges)]
@@ -338,12 +327,11 @@ function boundary_variable_names end
 
 One source slab of `source_name` for `step`, as `write_boundaries_file` interpolates from.
 
-Defaults to `blended_slab`, which reads the variable straight out of the downloaded file — the right
-answer for any variable that already means what its name says. A source overrides this when a
-variable needs deriving from more than one of its own, which a vector component does: the pipeline
-prepares one variable at a time, so a rotation from grid-relative to geographic axes has nowhere else
-to happen. Rotating after interpolation is not an option, since on a south edge `ubar` lands on
-`Nx_faces` and `vbar` on `Nx`, different node counts under different masks.
+Defaults to `blended_slab`, which reads the variable straight out of the downloaded file. A source
+overrides this when a variable needs deriving from more than one of its own, as a vector component
+does: the pipeline prepares one variable at a time, so a rotation from grid-relative to geographic
+axes must happen here, before interpolation (on a south edge `ubar` lands on `Nx_faces` and `vbar`
+on `Nx`, different node counts under different masks).
 
 Both slabs of a pair are available here, from the same `reader` at the same `step`, so a component
 derived this way stays consistent with its partner.
@@ -372,10 +360,8 @@ download_boundary_data(config::AbstractFjordConfig) =
 """
     fetch_boundary_data(target_grid, boundary_data_config)
 
-The hook an open-boundary dataset that downloads implements. The config is also where the open edges
-are stated, so a dataset reads them with `open_edges(config)` rather than being handed them. It says
-nothing about forcing: a setup can name boundary data and no interior forcing, or the other way
-round. A `nothing` boundary data config fetches nothing.
+The hook an open-boundary dataset that downloads implements. A dataset reads the open edges with
+`open_edges(config)`. A `nothing` boundary data config fetches nothing.
 """
 fetch_boundary_data(target_grid, ::Nothing) = nothing
 
@@ -385,9 +371,8 @@ fetch_boundary_data(target_grid, ::Nothing) = nothing
 First and last date the prepared boundary file covers, as a `(first, last)` tuple, or `nothing` for
 a source that cannot report its dates.
 
-The mirror of `forcing_date_range` and `atmosphere_date_range`: `validate_time_coverage` checks the
-run's window against it, which is what keeps the reader's `Cyclical()` time indexing from quietly
-wrapping a boundary series back to the far end of the year.
+`validate_time_coverage` checks the run's window against it, which keeps the reader's `Cyclical()`
+time indexing from quietly wrapping a boundary series back to the far end of the year.
 """
 boundary_date_range(config::AbstractBoundaryDataConfig) = NCDataset(boundary_data_path(config)) do ds
     dates = ds["time"][:]
@@ -401,8 +386,7 @@ boundary_date_range(::Nothing) = nothing
 """
     uniform_boundary_steps(records, spacing)
 
-`uniform_time_steps` at `spacing`: hourly for a source carrying the tide, the cadence that makes the
-boundary data a separate file from the daily interior forcing.
+`uniform_time_steps` at `spacing`, with at most `BOUNDARY_MAX_GAP` missing records interpolated.
 """
 uniform_boundary_steps(records, spacing) =
     uniform_time_steps(records, spacing; max_gap = BOUNDARY_MAX_GAP, unit = lowercase(string(nameof(typeof(spacing)))))
@@ -413,9 +397,9 @@ uniform_boundary_steps(records, spacing) =
 The source subset as a single-level `RectilinearGrid`, for a source variable with no depth axis.
 
 `source_field_grid` cannot build this: its level axis interpolates between neighbouring levels, and
-one level has none. The single cell is centred on `SURFACE_TARGET_DEPTH` instead, which is also the
-vertical node `prepared_boundary_variable` gives a surface variable — so the trilinear interpolation
-lands exactly on the cell centre and the vertical direction contributes nothing.
+one level has none. The single cell is centred on `SURFACE_TARGET_DEPTH`, the vertical node
+`prepared_boundary_variable` gives a surface variable, so the vertical direction contributes nothing
+to the trilinear interpolation.
 """
 function surface_source_field_grid(source::ProjectedSourceGrid, architecture = CPU())
     Δx = source.x[2] - source.x[1]
@@ -443,10 +427,9 @@ const SURFACE_TARGET_DEPTH = 0.0
 
 Build the boundary-row mask, projected target nodes and source fill for one boundary variable.
 
-Reuses `PreparedVariable`, whose three-dimensional mask and lambda fields hold a one-cell-thick
-slab perfectly well. `lambda` is a zero array that is never written — the boundary file carries no
-relaxation rates, the nudging timescales being a property of the boundary *condition* — and
-`dimensions` is the three- or two-name tuple this file uses rather than the forcing file's four.
+Reuses `PreparedVariable` on a one-cell-thick slab. `lambda` is a zero array that is never written,
+since the boundary file carries no relaxation rates, and `dimensions` is the three- or two-name tuple
+this file uses rather than the forcing file's four.
 """
 function prepared_boundary_variable(
     source_name,
@@ -494,19 +477,14 @@ end
 
 Regrid the hourly source files already downloaded into `boundary_data_directory(config)` onto the
 open edge rows of `target_grid`, and write the boundary NetCDF at `boundary_data_path(config)` that
-`boundary_series` reads. The edges are `open_edges(config)`, so they are read from the one config that
-states them rather than passed alongside that config, where the two could disagree.
+`boundary_series` reads. The edges are `open_edges(config)`.
 
-Every named edge is prepared into the **same file**, which the layout already allowed for: variables
-are named for their side (`south_T`, `west_T`), all six spatial dimensions are defined in every
-boundary file, and one time axis serves all of them. A domain in the open ocean naming all four edges
-therefore writes one file with four sides in it, not four files.
+Every named edge is prepared into the same file: variables are named for their side (`south_T`,
+`west_T`) and one time axis serves all of them.
 
 The dataset enters only through `boundary_variable_names`, `boundary_time_steps` and
-`boundary_source_grid`, exactly as `regrid_forcing`'s does; everything after them is shared, and
-most of it *is* `regrid_forcing`'s own machinery applied to a one-cell-thick target slab —
-`water_mask`, `SourceFill`, `projected_target_nodes` and the trilinear interpolation kernel are all
-reused unchanged.
+`boundary_source_grid`; the rest is `regrid_forcing`'s machinery (`water_mask`, `SourceFill`,
+`projected_target_nodes`, the trilinear interpolation kernel) applied to a one-cell-thick target slab.
 
 The prepared file spans the config's own period, `coverage_window(config)`, independent of any run,
 padded to by `pad_time_steps` at most one record spacing at each end.
@@ -535,8 +513,7 @@ function regrid_boundary_data(target_grid, config::AbstractBoundaryDataConfig)
           "$(length(unique(step -> step.lower.filepath, steps))) file(s), " *
           "$(length(steps)) time steps: $(first(steps).date) to $(last(steps).date)"
 
-    # Every edge's variables go into one vector and one file: they are named for their side, so the
-    # writer needs no notion of which edge it is on, and one time axis serves all of them.
+    # Every edge's variables go into one vector and one file; they are named for their side.
     variables = [
         prepared_boundary_variable(name, edge, target_grid, source, reference_file, config)
         for edge in edges for name in source_names
@@ -722,13 +699,10 @@ in memory, streamed from NetCDF like `NetCDFBackend`, and paged one record ahead
 `update_field_time_series!` below.
 
 The window is long because paging stops the run: the model waits while every boundary series of every
-edge reads its page. On the Moro setup, 48 series paged every hour from a three-record window took
-13.8 s an hour against about 4 s of GPU work, and the GPU sat idle 75 % of the time.
+edge reads its page.
 
-A separate type rather than a reuse of `NetCDFBackend` because the two read different ranks. A
-boundary variable is stored with its cross-edge dimension dropped, so `set!` has to reshape on the
-way in; making `load_from_netcdf` do that for every forcing variable too would put a rank branch in
-the middle of the interior forcing's hot read path for no benefit there.
+A separate type from `NetCDFBackend` because a boundary variable is stored with its cross-edge
+dimension dropped, so `set!` has to reshape on the way in.
 """
 struct BoundaryBackend <: AbstractInMemoryBackend{Int}
     start::Int
@@ -744,8 +718,7 @@ Base.summary(backend::BoundaryBackend) = string("BoundaryBackend(", backend.star
 const BoundaryFTS = FlavorOfFTS{<:Any,<:Any,<:Any,<:Any,<:BoundaryBackend}
 
 # A day of hourly records, so the series page about once a simulated day; or every record of a
-# shorter file. The window must hold the interpolating pair plus the record after it. On a 400-cell
-# edge with 52 levels, a series costs about 0.1 MB of device memory per record, halos included.
+# shorter file. The window must hold the interpolating pair plus the record after it.
 const BOUNDARY_RECORDS_IN_MEMORY = 24
 
 """
@@ -759,9 +732,8 @@ free surface fills the barotropic halos — where the Flather condition reads `e
 — at each substep's own time, `clock.time + (substep - 1) Δτ`, which runs up to about two baroclinic
 steps past the clock. A step that starts just before a record therefore reads the record after the
 pair, and `memory_index` sends that index past the end of a window that only holds the pair: an
-out-of-bounds read on the GPU, which turned the exterior sea level into a ±1 m checkerboard along
-the southern edge of the Oslofjord validation box one hour into every run. The look-ahead record
-covers the substeps as long as two baroclinic steps are shorter than one boundary record.
+out-of-bounds read on the GPU. The look-ahead record covers the substeps as long as two baroclinic
+steps are shorter than one boundary record.
 
 Only the `Time` method looks ahead. The integer one, which `fts[n]` calls for every record in the
 window — `fill_halo_regions!` among others — must accept the window's last record as it is, or
@@ -792,7 +764,7 @@ decompressed once rather than once per record. A `Cyclical()` window that wraps 
 is two runs.
 
 Land is `NaN` in the file and is filled here by `fill_boundary_gaps!`, so the series a boundary
-condition reads is finite everywhere. That is not cosmetic — see that function.
+condition reads is finite everywhere.
 """
 function load_boundary_data(; path::String, variable_name::String, series_size::Tuple, time_indices_in_memory)
     data = zeros(Float64, series_size..., length(time_indices_in_memory))
@@ -848,21 +820,20 @@ end
 Replace every non-finite value in `data` with the nearest finite one along the boundary, per level
 and per time step; zero where a whole line is dry. Mutates and returns `data`.
 
-The prepared file marks a dry boundary cell `NaN`, as every FjordSim prepared file does. Unlike the
-interior forcing, though, a boundary series is read as an *exterior value* by schemes that do
-arithmetic on it directly, and only some of the nodes they write are ones the grid calls closed.
+The prepared file marks a dry boundary cell `NaN`. A boundary series is read as an *exterior value*
+by schemes that do arithmetic on it directly, and only some of the nodes they write are ones the
+grid calls closed.
 
-The tangential velocity is the case that forces this. On a south edge it is `u`, whose faces at
-`i = 1` and `i = Nx + 1` are peripheral — the halo column outside them is inactive — so `water_mask`
-marks them dry and the prepared file has a hole there. But `immersed_peripheral_node`, which is what
-`NormalRadiation` zeroes on, is about the *immersed* boundary and is false at a wet domain-edge face,
-so the hole would be read as a real exterior velocity and nudged into the halo at both bottom corners
-of the domain. A sentinel value would be worse than a neighbouring one, and a neighbouring one is
-what every other gap-filling step in this package already chooses (`SourceFill`, `daily_time_steps`).
+The tangential velocity forces this. On a south edge it is `u`, whose faces at `i = 1` and
+`i = Nx + 1` are peripheral, so `water_mask` marks them dry and the prepared file has a hole there.
+But `immersed_peripheral_node`, which `NormalRadiation` zeroes on, concerns the *immersed* boundary
+and is false at a wet domain-edge face, so the hole would be read as a real exterior velocity and
+nudged into the halo. A neighbouring value is used rather than a sentinel, as in every other
+gap-filling step here (`SourceFill`, `daily_time_steps`).
 """
 function fill_boundary_gaps!(data)
-    # One of the first two axes is the reduced cross-edge one and has length 1 — `vec` flattens the
-    # pair into the line along the boundary whichever it is, so a west edge needs no separate case.
+    # One of the first two axes is the reduced cross-edge one and has length 1, so `vec` gives the
+    # line along the boundary whichever edge it is.
     for time in axes(data, 4), level in axes(data, 3)
         line = vec(view(data, :, :, level, time))
 
@@ -871,9 +842,8 @@ function fill_boundary_gaps!(data)
             continue
         end
 
-        # Two sweeps, each recording how far away the value it carries came from, so a gap in the
-        # middle of the line takes whichever side is genuinely nearer rather than always the left —
-        # a land segment several cells wide is otherwise filled entirely from one end of it.
+        # Two sweeps, each recording how far away the value it carries came from, so a gap takes
+        # whichever side is nearer rather than always the left.
         count = length(line)
         behind = fill(NaN, count)
         behind_distance = fill(count + 1, count)
@@ -944,15 +914,12 @@ end
 The prepared exterior state along every edge `open_edges(config)` names, as a `NamedTuple` keyed by
 *edge* whose entries are `NamedTuple`s of reduced `FieldTimeSeries` keyed by the bare FjordSim names —
 `(; south = (; T, S, u, v, eta, ubar, vbar), west = …)`, each restricted to what the file carries.
+The `(; T, S, …)` group a scheme consumes has the same shape whichever edge it came from.
 
-Keyed by edge because a domain may be open on several, and keyed on the bare name inside because the
-side is already the outer key — so no boundary condition spells a side into a variable name, and the
-`(; T, S, …)` group a scheme consumes is the same shape whichever edge it came from.
-
-`reference_date` is the instant the time axes are zeroed at — the run config's `start_date`,
-the same instant the interior forcing and the atmosphere are zeroed at, which is the only thing
-keeping the three in phase. Indexing is `Cyclical()` like every other FjordSim reader, and
-`validate_time_coverage` is what keeps the wrap unreachable.
+`reference_date` is the instant the time axes are zeroed at — the run config's `start_date`, the
+same instant the interior forcing and the atmosphere are zeroed at, which keeps the three in phase.
+Indexing is `Cyclical()` like every other FjordSim reader, and `validate_time_coverage` keeps the
+wrap unreachable.
 """
 function boundary_series(config::AbstractBoundaryDataConfig, grid, reference_date = nothing)
     edges = open_edges(config)
@@ -972,9 +939,8 @@ end
 
 Check the prepared file states every edge the setup opens.
 
-The file records its own sides in the `open_edge` global attribute, so a setup that has since opened
-another edge is caught here — before the missing variables surface as a bare `haskey` failure — and
-told to re-run the step that would write them.
+The file records its own sides in the `open_edge` global attribute, so a setup that opens another
+edge is caught here, before the missing variables surface as a bare `haskey` failure.
 """
 function validate_boundary_file_edges(filepath, edges)
     stated = NCDataset(filepath) do ds

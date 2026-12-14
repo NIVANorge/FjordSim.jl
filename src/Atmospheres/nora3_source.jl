@@ -47,10 +47,8 @@ const NORA3_INSTANTANEOUS_VARIABLES = Dict(
 # Prepared name => source variable, for the fluxes accumulated since the start of each forecast
 # run.
 #
-# Shortwave is the *downwelling* flux, where the reference Python pipeline this ports uses
-# `integral_of_surface_net_downward_shortwave_flux_wrt_time`: `NORA3PrescribedRadiation` treats
-# `swrad` as downwelling and applies its own surface albedo, so a net flux counts the albedo
-# twice. Longwave was already the downwelling flux there.
+# Shortwave is the *downwelling* flux, not the net one: `NORA3PrescribedRadiation` treats `swrad`
+# as downwelling and applies its own surface albedo, so a net flux counts the albedo twice.
 const NORA3_ACCUMULATED_VARIABLES = Dict(
     "swrad" => "integral_of_surface_downwelling_shortwave_flux_in_air_wrt_time",
     "lwrad" => "integral_of_surface_downwelling_longwave_flux_in_air_wrt_time",
@@ -74,21 +72,13 @@ const NORA3_NORTHWARD_NAME = "v_wind_10m"
 Atmosphere configuration for the MET Norway NORA3 reanalysis, served per forecast lead hour over
 OPeNDAP from `thredds.met.no`.
 
-Only `opendap_url`, NORA3's public endpoint, and `snowfall` are defaulted among the source's own
-settings.
 `data_root`, `output_directory`, `start_date` and `stop_date` have no defaults, so a setup that
-forgets one gets an
-`UndefKeywordError` rather than a silent fallback.
+forgets one gets an `UndefKeywordError` rather than a silent fallback.
 
 The download normalizes NORA3's forecast structure away: it selects the forecast lead supplying
 each hour, de-accumulates the accumulated fluxes *within* a run, rotates the winds to
 eastward/northward, and writes one gap-free hourly file per month already carrying the prepared
 variable names. `prepare_atmosphere` is then a pure regrid.
-
-Two deliberate differences from the reference Python pipeline this ports, and therefore from a
-file it produced: `swrad` here is the downwelling shortwave flux rather than the net one, and the
-hourly axis is built from the forecast leads themselves rather than padded at the start by
-repeating the first step.
 
 # Fields
 - `data_root`: Directory the other paths resolve against.
@@ -247,8 +237,8 @@ Check a projected axis is long enough and regularly spaced, which `interpolate_t
 assumes when it turns a coordinate into a fractional index.
 
 NORA3 stores `x` and `y` as Float32, so a regular axis comes back regular only to Float32 rounding:
-each step can be off by up to two units in the last place at the axis's magnitude. On Lista's y
-range one 3000 m step reads 2999.992 m, which a Float64 `isapprox` rejects.
+each step can be off by up to two units in the last place at the axis's magnitude, which a Float64
+`isapprox` would reject.
 """
 function validate_regular_axis(values, name)
     length(values) >= 2 || error("The NORA3 $name axis needs at least two points, got $(length(values))")
@@ -302,7 +292,7 @@ Download NORA3 for the months of the config's period into `atmosphere_directory(
 gap-free hourly file per month.
 
 A month whose file already exists is skipped, so an interrupted download resumes. Each month is
-written to a `.tmp` path and renamed on success — a month is close to 900 OPeNDAP opens, so a
+written to a `.tmp` path and renamed on success — a month takes many OPeNDAP requests, so a
 half-written file left behind by an interrupted run must never be mistaken for a complete one.
 
 Returns the output directory.
@@ -566,14 +556,12 @@ Read one forecast run's leads and write the hours of it that belong to the month
 
 Leads 3..9 are walked in order, carrying the previous lead's accumulated fluxes forward, so every
 de-accumulation is a difference *within* one run. That matters because the accumulators restart at
-every run: downwelling longwave for valid time 09:00 reads 11_181_925 J/m² as lead 9 of the 00Z run
-but 3_734_820 J/m² as lead 3 of the 06Z run. Differencing a naive concatenation of the runs would
-therefore report about -2000 W/m² at each 6-hour boundary.
+every run, so the same valid time has different accumulated values as the last lead of one run and
+the first of the next. Differencing a naive concatenation of the runs would report a large spurious
+negative flux at each 6-hour boundary.
 
-Each increment is labelled at the *end* of its interval, which is what puts the fluxes on the same
-hourly axis as the instantaneous fields. The reference Python pipeline labels them at the interval
-midpoint instead and so needs a second `time_acc` axis, which the simulation-time reader cannot
-consume — it reads one `time`.
+Each increment is labelled at the *end* of its interval, which puts the fluxes on the same hourly
+axis as the instantaneous fields; the simulation-time reader consumes a single `time` axis.
 """
 function process_run(output, run_time, subset::NORA3Subset, config::NORA3Config, time_index)
     accumulated = nora3_accumulated_variables(config)

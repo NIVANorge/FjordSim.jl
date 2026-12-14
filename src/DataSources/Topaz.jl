@@ -6,8 +6,7 @@ module Topaz
 # pipeline.
 #
 # HYCOM with ECOSMO II on a 6.25 km polar stereographic grid, daily means on 40 fixed depths. The
-# product is described as covering north of 63°N, but the files carry the whole model grid: off
-# Rogaland (59°N) its water reaches 266 m.
+# product is described as covering north of 63°N, but the files carry the whole model grid.
 
 using Dates: Date, DateTime, Day, @dateformat_str
 import Dates

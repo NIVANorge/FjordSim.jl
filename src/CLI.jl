@@ -17,9 +17,8 @@ using ..Validation: validate_simulation
     fjord_config(path)
 
 Load a config file and return the `AbstractFjordConfig` it evaluates to: a Julia script whose last
-expression is a `FjordConfig`, or another subtype, such as `examples/oslofjorden/oslofjorden.jl`. A setup is
-never part of the package, so this is how every one of them is read, by `--config` and from the REPL
-alike.
+expression is a `FjordConfig` or another subtype. A setup is never part of the package, so this is
+how every one of them is read, by `--config` and from the REPL alike.
 
 Evaluated in `Main` rather than in this module: the file's own `using FjordSim` and any helper
 bindings belong in the caller's namespace, and a bare `include` here would resolve `path`
@@ -103,7 +102,7 @@ Usage:
 
 Subcommands, in the order a setup is prepared and run:
   prepare_bathymetry    Regrid the bathymetry source onto the setup's grid. Downloads the Geonorge
-                        Sjøkart FileGDB on first use (~2.3 GB).
+                        Sjøkart FileGDB, several gigabytes, on first use.
   download_observations Download every observation source the setup names in its
                         observation_configs, over the setup's region and each source's own
                         start_date to stop_date. A source that fails is warned about and the next
@@ -134,7 +133,7 @@ Subcommands, in the order a setup is prepared and run:
   prepare_boundary_data Regrid the download onto the open edge of the simulation grid. Needs
                         prepare_bathymetry and download_boundary_data.
   download_atmosphere   Download and subset the atmosphere dataset. By far the slowest step: NORA3
-                        is served one file per forecast lead hour, so a year is close to 10000
+                        is served one file per forecast lead hour, so a year takes thousands of
                         OPeNDAP reads. A month already downloaded is skipped, so an interrupted run
                         resumes. A setup with no atmosphere does nothing.
   prepare_atmosphere    Regrid the download onto a regular longitude/latitude grid. Needs
@@ -189,16 +188,15 @@ log_path(config::AbstractRunConfig) =
 The width, in columns, the error reporter tells `showerror` it has.
 
 `Base.type_depth_limit` floors this at 120, so a smaller number changes nothing. Stated explicitly
-rather than left to `displaysize` so the log does not depend on how wide the terminal was — under the
-tee `stdout` is a `Pipe`, which reports the 24x80 default anyway.
+so the log does not depend on the terminal's width.
 """
 const STACKTRACE_WIDTH = 120
 
 """
 The seconds `show_compact_error` gives `showerror` before giving up on it. A GPU-kernel exception
-raised after the CUDA context is already broken (e.g. a driver-level MMU fault) has been observed to
-hang here indefinitely rather than print or raise — pretty-printing its message or backtrace can
-apparently re-touch the dead context. `run_step` must still return promptly in that case, since
+raised after the CUDA context is already broken (e.g. a driver-level MMU fault) can hang here
+indefinitely rather than print or raise, since pretty-printing its message or backtrace can re-touch
+the dead context. `run_step` must still return promptly in that case, since
 nothing past it (staging results out, marking the run failed) will happen while it is stuck.
 """
 const SHOW_ERROR_TIMEOUT = 30.0
@@ -209,9 +207,8 @@ const SHOW_ERROR_TIMEOUT = 30.0
 Report `exception` and its backtrace with the type parameters in each frame abbreviated to `{…}`.
 
 Julia only abbreviates them when the IO carries `:stacktrace_types_limited`, which is what
-`REPL.repl_display_error` sets and a script's bare `showerror` does not — which is why a stacktrace
-through the coupled model spells out every parameter of every `HydrostaticFreeSurfaceModel` and
-`ImmersedBoundaryGrid` in it, and stays unreadable even in a file.
+`REPL.repl_display_error` sets and a script's bare `showerror` does not, so a stacktrace through the
+coupled model would otherwise spell out every type parameter.
 
 It shortens *frames*, not messages: a `GPUCompiler` `InvalidIRError` body is as long as it ever was.
 

@@ -1,9 +1,8 @@
 # Resume a simulation from its newest checkpoint: `julia --project gcp/resume.jl <config.jl>`.
 #
-# `pickup` is a `RunConfig` field rather than a command-line option, so resuming after a
+# `pickup` is a `RunConfig` field rather than a command-line option, so resuming after an
 # interruption would otherwise mean editing the setup. `FjordConfig` and `RunConfig` are
-# both mutable, so flipping it here needs no change to the package and leaves the setup honest
-# about how it starts by default.
+# both mutable, so flipping it here needs no change to the package.
 #
 # `run_simulation` resumes into the highest checkpointed loop it finds under `results_root`
 # (`resume_loop`, src/Simulations.jl), so the caller's only job is to have staged that directory
@@ -22,9 +21,8 @@ isnothing(resumed_run) && error(
 
 resumed_run.pickup = true
 
-# Lets a resume be forced onto the CPU on a machine whose GPU would otherwise be picked (`:auto`
-# in every setup so far), to get a fully-resolved Julia stacktrace out of a bug that only throws a
-# GPU-side exception whose on-device backtrace can't be symbolicated.
+# Forces a resume onto the CPU, to get a fully-resolved Julia stacktrace out of a bug that only
+# throws a GPU-side exception whose on-device backtrace can't be symbolicated.
 get(ENV, "FJORDSIM_CPU", "false") == "true" && (resumed_run.architecture = :cpu)
 
 # Bare `run_simulation(config)` here would leave an uncaught exception to Julia's own top-level

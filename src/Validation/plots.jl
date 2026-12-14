@@ -162,7 +162,7 @@ METreport 11/2017 Figs. 13-14 for currents and Figs. 25-28 for hydrography, all 
 observed panel above the modelled one. The shared scale is what makes the stack readable and is the
 reason this takes the series together rather than being called once each.
 
-Depth runs downward, as every profile figure in both reports does.
+Depth runs downward, as every profile figure in the report does.
 """
 function plot_hovmoller(
     path,
@@ -208,9 +208,8 @@ end
 Observed and modelled profiles at the dates casts were taken — observed solid, modelled dashed, one
 colour per date.
 
-METreport 11/2017 Figs. 22-24, including the line style, which is theirs. This is the figure that
-showed FjordOs' upper layer too thin in the outer fjord and its Drammensfjord deep water far too
-fresh, and it is the most direct test of the stratification there is.
+METreport 11/2017 Figs. 22-24, including the line style, which is theirs. It is the most direct
+test of the stratification there is.
 
 `pairs` is `date => (observed_values, modelled_values, depths)`.
 """
@@ -499,9 +498,9 @@ A Taylor diagram: every station-variable pair as one point, placed by its correl
 angle) and its normalised standard deviation (as the radius), so that its distance from the
 reference point on the axis is its normalised centred RMSE.
 
-The one figure that answers "how does this run score overall" at a glance, and a summary the FjordOs
-reports predate. A point on the arc at radius 1 has the right variability, a point near the axis has
-the right phasing, and the reference marker at `(1, 0)` is a perfect model.
+The one figure that answers "how does this run score overall" at a glance. A point on the arc at
+radius 1 has the right variability, a point near the axis has the right phasing, and the reference
+marker at `(1, 0)` is a perfect model.
 
 The radius is limited to 2, so a point whose normalised standard deviation exceeds 2 lies off the
 diagram rather than shrinking every other point toward the origin; its row in the skill table
@@ -558,8 +557,7 @@ distance from the origin is its normalised total RMSE.
 
 The complement to `plot_taylor`, which cannot show bias at all. Inside the unit circle the model
 beats predicting the observed mean; left of the axis it is under-energetic, right of it
-over-energetic — which is the axis the reports' repeated "simulated currents are stronger than the
-observed" belongs on.
+over-energetic.
 """
 function plot_target(path, entries::AbstractVector{<:Pair}; title = "Target diagram")
     figure = Figure(size = (760, 720))
@@ -603,8 +601,7 @@ end
 
 The scores as a plain-text table, one row per station-variable pair.
 
-A figure is the wrong medium for numbers a reader wants to quote, and both reports give their skill
-summaries as tables for that reason.
+A figure is the wrong medium for numbers a reader wants to quote.
 """
 function skill_table(entries::AbstractVector{<:Pair})
     header = @sprintf(

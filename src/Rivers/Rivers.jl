@@ -67,8 +67,7 @@ const RIVER_SPREAD_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))
 const RIVER_TIME_SPACING = Day(1)
 
 # The radius in cells of the disk `narrow_water` opens the water with: a channel up to twice this
-# wide counts as a river bed. Glomma's two branches through Fredrikstad are one to four cells wide on
-# the 200 m grids, and the open fjord beside them is far wider.
+# wide counts as a river bed, while the open fjord beside it is far wider.
 const RIVER_BED_RADIUS = 2
 
 # The variables of a river file the run reads by name, besides one per river variable.
@@ -166,10 +165,10 @@ Defaults to `config.maximum_inflow_velocity`.
 
 The volume a river adds enters through the top face of its columns, at `w = Q / A` for a discharge
 `Q` spread over a summed area `A`, so this is a vertical CFL bound in disguise: `w Δt / Δz` of the
-top cell. The top-cell tracer source runs at the same rate, `Q / V = w / Δz`. One 193 m column
-taking Glomma's 470 m³/s is `w ≈ 1.2 cm/s`, which through a 1 m top cell at a 180 s step is a
-Courant number of 2. `add_rivers` therefore spreads each river over as many columns as its *peak*
-discharge needs to stay below this speed — see `grow_river_columns`.
+top cell. The top-cell tracer source runs at the same rate, `Q / V = w / Δz`. A large river through
+a single small column can exceed a Courant number of 1. `add_rivers` therefore spreads each river
+over as many columns as its *peak* discharge needs to stay below this speed — see
+`grow_river_columns`.
 """
 river_maximum_inflow_velocity(config::AbstractRiverConfig) = config.maximum_inflow_velocity
 
@@ -212,8 +211,7 @@ The coastal water cell closest to `(i, j)`, as `(i, j, distance)`, searching rin
 radius out to `radius` cells. Returns `nothing` when no ring holds one.
 
 Ties are broken by the iteration order — latitude offset ascending outermost, longitude offset
-ascending inside it — which is the order the reference implementation uses, so both pick the
-same cell.
+ascending inside it.
 """
 function nearest_coastal_cell(mask, i, j, radius)
     is_coastal_cell(mask, i, j) && return (i, j, 0.0)
@@ -455,8 +453,7 @@ end
     add_rivers(config)
 
 Place the rivers a setup names on its simulation grid and write their inflow file. Returns `nothing`
-for a `nothing` river config. Only picks out the four components this step reads and hands them to
-`place_rivers`.
+for a `nothing` river config.
 """
 add_rivers(config::AbstractFjordConfig) = place_rivers(
     grid_config(config),
@@ -475,8 +472,9 @@ river config.
 Each river is a volume of water — `river_discharge` m³/s carrying the `river_series` values — that
 enters through the surface of the columns `river_mouths` gives it. The file stores that already on
 the grid: the inflow speed of every column, and the values of the water entering it, on a daily axis
-spanning `coverage`, the river config's own period. So the run only reads gridded series, and everything about *where* a river
-enters is decided here, once, against the same land mask the run uses.
+spanning `coverage`, the river config's own period. So the run only reads gridded series, and
+everything about *where* a river enters is decided here, once, against the same land mask the run
+uses.
 
 The file stands alone. It is not a copy of the prepared forcing, so this step needs only the
 bathymetry and works with no forcing config at all, a change to the forcing needs no re-run of it,
@@ -839,10 +837,8 @@ cell's own value, which is the right one, so the column loses exactly `Q c`.
 
 Every tracer gets one, because a river column left carrying its own value is unstable: the inflow
 brings in `c` while upwind-biased WENO reconstructs the outflow faces of a local extremum at less
-than `c`, so the cell gains on every step and runs away — 9.5 to 15 °C in five hours in a
-stratified test column, and 59 °C beside Numedalslågen, which has no temperature gauge, before
-the run crashed. A river with a value of its own pins the cell to it at the same rate, which keeps
-it bounded.
+than `c`, so the cell gains on every step and runs away. A river with a value of its own pins the
+cell to it at the same rate, which keeps it bounded.
 """
 struct RiverTracerSource{F,V,N}
     inflow::F

@@ -33,7 +33,7 @@ Where `prepare_forcing` and `prepare_boundary_data` run their interpolation kern
 
 - `:auto`: the GPU when one is usable, else the CPU. The default, so one setup runs unchanged on
   a GPU machine and on a laptop.
-- `:gpu`: the GPU, erroring when none is usable rather than silently running ~12x slower.
+- `:gpu`: the GPU, erroring when none is usable rather than silently running far slower.
 - `:cpu`: the CPU.
 
 Only the kernel moves; `target_grid` and the masks stay on the CPU because building them walks
@@ -117,9 +117,7 @@ Which target water cells the source does not reach, and where each takes its val
 `SourceFill` makes the source free of `NaN` by filling every masked source cell from the nearest
 valid one at the same depth; that serves the interpolation, but beyond the source's own coastline
 and below its own bottom the value it gives can come from water the target cell is not joined to.
-A basin deeper than the source behind a sill was filled with the water from outside the sill: on
-the Oslofjord, where the 160 m Norkyst-v3 nest is 76-104 m deep in basins whose casts reach 98-166 m,
-34.1 g/kg and 6.1 °C at 120 m in Bunnefjorden against 32.9 g/kg and 8.4 °C observed.
+A basin deeper than the source behind a sill is filled with the water from outside the sill.
 
 So after the interpolation, a target cell below the source's bottom — one the source does not
 fully cover although it covers a shallower cell of the same column — is replaced: by the nearest
@@ -240,10 +238,9 @@ Complete `records` to a gap-free axis at `spacing`, linearly interpolating any m
 the records bracketing it. Downloaded months are occasionally short a record, which would otherwise
 leave a hole in the cyclical forcing period.
 
-A gap longer than `max_gap` steps is still interpolated, but warned about separately: MET's
-NorKyst archive is missing whole weeks in 2017 and 2018, and papering over those silently would
-misrepresent the forcing. Returned as single-record steps if the times are not on a whole-`spacing`
-cadence.
+A gap longer than `max_gap` steps is still interpolated, but warned about separately: a source
+archive can miss whole weeks, and papering over those silently would misrepresent the forcing.
+Returned as single-record steps if the times are not on a whole-`spacing` cadence.
 
 `unit` only names the spacing in the warnings. Written generically because the interior forcing is
 daily and the open-boundary data is hourly, and the gap-filling argument is identical for both.
@@ -297,9 +294,9 @@ The pad carries the *same* source records and blend weight as the step it copies
 field is identical to its neighbour rather than a re-derived approximation of it. That is what makes
 the padding a statement about the time axis alone.
 
-The reason this exists is that a period rarely lines up with a dataset's records — NorKyst's first
-daily record here is at 12:00, so a period starting at 00:00 on the same day has no forcing for its
-first half-day. `forcing_from_file` reads with `Cyclical()` time indexing, which does not fail
+The reason this exists is that a period rarely lines up with a dataset's records — a first daily
+record at 12:00 leaves a period starting at 00:00 on the same day without forcing for its first
+half-day. `forcing_from_file` reads with `Cyclical()` time indexing, which does not fail
 outside its data but wraps to the far end, so the shortfall would be filled with the following
 December rather than reported. Padding puts a real record at both ends instead, which is what lets
 `Simulations.validate_time_coverage` stay a hard check.
@@ -719,9 +716,8 @@ Replace every masked value in `slab` with the nearest valid value in the same le
 fully masked level with the deepest level that has data. Mutates and returns `slab`, which is then
 free of `NaN` so `interpolate` can never propagate one.
 
-Filling a level from the deepest level with data reproduces what the previous hand-written
-vertical interpolation achieved by clamping: source levels below the fjord's own bathymetry carry
-no information, so the deepest real value is the best available.
+Source levels below the fjord's own bathymetry carry no information, so the deepest real value is
+the best available for them.
 """
 function fill_source!(slab, mask_fill::SourceFill)
     NX, NY, ND = size(slab)
@@ -822,9 +818,8 @@ end
 For every cell of source `level`, the linear index of the nearest valid cell in that level.
 
 Computed by relaxing squared Euclidean distance out from all valid cells at once, propagating
-the originating cell over 8 neighbors, which costs one near-linear pass per level. This plays the
-role of the `scipy.ndimage.distance_transform_edt` nearest-fill used to prepare the Oslofjord
-forcing, and of `NumericalEarth`'s `inpaint_mask!`, which cannot be used here — see `SourceFill`.
+the originating cell over 8 neighbors, which costs one near-linear pass per level. It stands in for
+`NumericalEarth`'s `inpaint_mask!`, which cannot be used here — see `SourceFill`.
 """
 function nearest_valid_map(valid, level)
     NX, NY, _ = size(valid)
@@ -883,8 +878,8 @@ level maps beyond that index, where the halo repeats the end level.
 The levels cannot be the grid's own vertical coordinate. An Oceananigans grid is specified by its
 faces, with centres at face midpoints, and a source's `depth` values *are* centres of a strongly
 non-uniform axis: solving for faces that put centres on them leaves one free parameter, which each
-level bounds from one side, alternating with parity. The interval is about a metre wide for the
-operational NorKyst's 16 levels and empty for the Norkyst-v3 hindcast's 25.
+level bounds from one side, alternating with parity. The interval is narrow, and empty for some
+level sets.
 """
 function source_level_coordinate(source::ProjectedSourceGrid, z)
     heights = -reverse(source.depths)
@@ -903,7 +898,7 @@ The source subset as a `RectilinearGrid` in projected meters, on `architecture`.
 
 The projected coordinates are regular, so this is a legal `RectilinearGrid` and
 `Oceananigans.Fields.interpolate` applies. It is *not* expressible as a `LatitudeLongitudeGrid`:
-NorKyst's grid is rotated about 59 degrees from east in the Oslofjord region, which also rules
+NorKyst's grid is rotated from east, which also rules
 out the `NumericalEarth` dataset path, whose `native_grid` is always a `LatitudeLongitudeGrid`.
 
 The vertical coordinate is the level index, with cell `k` centred on `k`; target heights reach it
@@ -1004,13 +999,9 @@ SourceReader(filepath::String) = SourceReader(filepath, open_source_file(filepat
 # The chunk cache each variable of a source file gets is sized from the file itself. Downloads are
 # written with netCDF's default chunking, whose chunks span many records, so a cache that cannot
 # hold every chunk one record touches decompresses all of them again for every record — and how
-# many that is depends on the download's extent. A NorKyst-v3 hourly boundary month of the
-# Oslofjord comes as `(15, 22, 7, 180)` chunks: one hour of a full-depth variable touches 64 of
-# them, about 106 MB inflated, and reads in 88 ms uncached against 1.0 ms cached. An operational
-# NorKyst-800m month over a 301 x 320 source box comes as `(51, 54, 2, 112)` to `(51, 54, 2, 124)`
-# chunks: 288 of them, 710-790 MB, read in 0.9 s under a 256 MB cache against 0.009 s under this
-# sizing (g2-standard-8). A variable's cache holds only the chunks it has read, so a generous size
-# costs no memory beyond that.
+# many that is depends on the download's extent, so a fixed size does not fit. Sizing from the file
+# reads a record orders of magnitude faster. A variable's cache holds only the chunks it has read,
+# so a generous size costs no memory beyond that.
 #
 # HDF5 keeps at most one chunk per hash slot and evicts on a collision, so both the size and the
 # slot count are twice the exact fit, and the slot count never drops below 1009, a prime as HDF5

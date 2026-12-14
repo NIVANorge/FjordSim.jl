@@ -110,7 +110,7 @@ connected surface columns as its peak discharge needs to enter no faster than
 `maximum_inflow_velocity`, and writes the result — inflow speed and river values per column, on a
 daily axis over the river config's period — to a river file of its own. The run reads it as a free-surface source
 and a top-cell tracer source; see "Rivers as a volume source" in `docs/architecture.md` (Rivers
-section) for why that pair, and why the columns are spread. The speed bound is a vertical Courant
+section). The speed bound is a vertical Courant
 number on the top cell, so it has no default: it belongs to the setup's grid and time step.
 
 A river config is a `FjordConfig` field of its own, `river_config`, `nothing` for a setup with no
@@ -177,8 +177,7 @@ atmosphere config yields `nothing` for all three.
 `reference_date` is the instant the returned time axes are zeroed at, and is *not*
 `NORA3PrescribedAtmosphere`'s `start_date`: that one selects which records to load, this one
 selects where t = 0 sits. `build_simulation` passes the run config's `start_date` to both
-this hook and `simulation_forcing`, which is the only thing keeping the two in phase — see
-`docs/architecture.md` (Simulations section).
+this hook and `simulation_forcing`, which is the only thing keeping the two in phase.
 
 The prepared variable names and units are *not* a hook — they are fixed by the read side in
 `ATMOSPHERE_VARIABLES`. A source whose download already normalizes names (as NORA3's does, since
@@ -247,8 +246,8 @@ mouths. That is why `coupled_model` carries both too.
 setup rarely needs a *new* `AbstractModelConfig` subtype: it splats one `NamedTuple` per
 slot into each of the three constructors `coupled_model` calls, so a model differing from the
 built-in one by a keyword is a config value rather than a new type and a new method. See
-`docs/architecture.md` (Simulations section) for the slot names and for why the constructor rejects
-keys that would shadow the fields.
+`docs/architecture.md` (Simulations section) for the slot names and the keys the constructor
+rejects.
 
 ## A new kind of input, or a setup type of its own
 

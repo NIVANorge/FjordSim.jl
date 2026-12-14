@@ -1,5 +1,5 @@
-# `roho.jl` with the NIVA ECOSMO biogeochemistry (NivaEcosmo.jl): its 17 tracers beside T and S over
-# 2023, on the same grid, physics, rivers and NorKyst-800m boundaries.
+# `roho.jl` with the NIVA ECOSMO biogeochemistry (NivaEcosmo.jl): its 17 tracers beside T and S, on
+# the same grid, physics, rivers and NorKyst-800m boundaries.
 #
 # # Running it
 #
@@ -18,7 +18,7 @@
 # its own environment"), with `roho`'s data staged beside its own. The environment also carries YAML,
 # so one image runs NivaEcosmo's `fjordsim_model/moro.jl` too.
 #
-#   gcp/fjordsim-gcp run --vm <KIND|N> --config examples/roho/roho_ecosmo.jl --stage roho --steps ...
+#   gcp/fjordsim-gcp run --vm <KIND-N|N> --config examples/roho/roho_ecosmo.jl --stage roho --steps ...
 #
 # # Where the tracer values come from
 #
@@ -99,7 +99,7 @@ const DIATOM_CARBON_TO_CHLOROPHYLL = 40.0
 const FLAGELLATE_CARBON_TO_CHLOROPHYLL = 80.0
 
 # Microzooplankton's share of zooplankton carbon: half in winter, a third through the growing
-# season. Assumed: no regional measurement was found.
+# season. Assumed: no regional measurement.
 const MICROZOOPLANKTON_FRACTION = seasonal([(80, 0.5), (95, 0.35), (150, 0.35), (165, 0.3), (320, 0.3), (340, 0.5)])
 
 # Ammonium, µM: 1.1-1.8 at 0-10 m in the Ryfylke fjords and nearly flat through the year [B]; the
@@ -211,7 +211,7 @@ const RIVERS = (
 # Days since midnight on 1 January, as ECOSMO's `start_day_of_year` counts them.
 const START_DAY_OF_YEAR = dayofyear(start_date) - 1
 const SOLAR_CONSTANT = 1361.0
-# Assumed, as on `moro.jl`: NORA3's shortwave would be better, but is not reachable from here.
+# Assumed, as in `oslofjorden_npzd.jl`: NORA3's shortwave would be better, but is not reachable from here.
 const CLEARNESS_INDEX = 0.5
 # 10 m wind for the gas exchange, m s⁻¹, assumed; CO₂ in air, ppm, the 2023 global mean.
 const WIND_SPEED = 7.0
@@ -288,8 +288,8 @@ FjordConfig(
         buoyancy = physics.buoyancy,
         closure = physics.closure,
         # The ECOSMO tracers on plain WENO, ECOSMO's state repair clipping their undershoots, but
-        # bounded for the three that sink: on `moro.jl` plain WENO drained the cell above the seabed
-        # below zero, the repair clipped it back, and the mass created piled up in the bottom cell.
+        # bounded for the three that sink: plain WENO drains the cell above the seabed below zero,
+        # the repair clips it back, and the mass created piles up in the bottom cell.
         tracer_advection = merge(
             physics.tracer_advection,
             NamedTuple{ECOSMO_TRACERS}(map(_ -> WENO(FT), ECOSMO_TRACERS)),

@@ -4,9 +4,9 @@
 #
 #     julia --project scripts/section_videos.jl \
 #         --from 10.45,61.10 --to 11.22,60.41 [--via LON,LAT]... [--variables T,velocity] [--upper 50] \
-#         [--out DIR] ~/FjordSim_results/mjosa/snapshots_ocean_<tag>_part*.nc \
-#         [~/FjordSim_results/mjosa/snapshots_surface_<tag>_part*.jld2] \
-#         [~/FjordSim_results/mjosa/snapshots_sea_ice_<tag>_part*.jld2]
+#         [--out DIR] <results>/snapshots_ocean_<tag>_part*.nc \
+#         [<results>/snapshots_surface_<tag>_part*.jld2] \
+#         [<results>/snapshots_sea_ice_<tag>_part*.jld2]
 #
 # The path joins the wet cells nearest to `--from`, each `--via` and `--to` by the route of least
 # Σ step length × (deepest cell / cell depth)², which keeps to the deep channel rather than the

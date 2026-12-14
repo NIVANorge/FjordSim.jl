@@ -3,14 +3,13 @@
 # three hook methods `boundary_time_steps`, `boundary_source_grid` and `boundary_variable_names`.
 # Everything else comes from the generic core in `BoundaryData.jl`.
 #
-# A *different* NorKyst collection from `norkyst.jl`'s. That one reads `fou-hi/norkyst800m`,
-# whose files are `..._avg.an.*` — daily averages, one record each. This one reads
-# `fou-hi/norkyst800m-1h`, whose files are `..._his.an.*` — 24 hourly instants each. The interior
-# forcing wants the daily means; an open boundary wants the hourly instants, because a daily mean has
-# the tide averaged out of it and elevation with no tide is not worth prescribing.
+# A different NorKyst collection from `norkyst.jl`'s. That one reads `fou-hi/norkyst800m`, whose
+# files are `..._avg.an.*` — daily averages, one record each. This one reads `fou-hi/norkyst800m-1h`,
+# whose files are `..._his.an.*` — 24 hourly instants each. An open boundary wants the hourly
+# instants, because a daily mean has the tide averaged out of it.
 #
 # NorKyst's own lateral boundary conditions, from its global attributes, are the same scheme set
-# FjordSim now applies at its own edge: `zeta: Che` (Chapman), `ubar/vbar: Shc` (Flather-family),
+# FjordSim applies at its own edge: `zeta: Che` (Chapman), `ubar/vbar: Shc` (Flather-family),
 # `u/v/temp/salt: RadNud` (Orlanski radiation plus nudging).
 
 using ..Regridding: as_source_slab, rotate_to_east_north
@@ -29,11 +28,10 @@ using ..NorKyst:
 # NorKyst variable names and the FjordSim boundary names they become. `zeta`, `ubar` and `vbar` are
 # the three surface variables; the other four are full-depth.
 #
-# Note the asymmetry between the two velocity pairs, and that it is only skin deep. The 3D pair comes
-# from `u_eastward`/`v_northward`, which met.no publishes already rotated to geographic axes. The
-# barotropic pair has no such derotated twin in the collection — ROMS writes `ubar`/`vbar` along its
-# own curvilinear axes — so `boundary_source_slab` rotates them here before anything else sees them.
-# By the time either pair reaches the prepared file both are eastward/northward.
+# The 3D velocity pair comes from `u_eastward`/`v_northward`, which met.no publishes already rotated
+# to geographic axes. The barotropic pair has no derotated twin in the collection — ROMS writes
+# `ubar`/`vbar` along its own curvilinear axes — so `boundary_source_slab` rotates them. Both pairs
+# reach the prepared file eastward/northward.
 const NORKYST_BOUNDARY_VARIABLE_NAMES = Dict(
     "temperature" => "T",
     "salinity" => "S",
@@ -72,8 +70,8 @@ Configuration for downloading and subsetting hourly NorKyst-800m data along one 
 boundary.
 
 `output_directory`, `output_file` and `plot_file` are names relative to `data_root`, resolved by
-`boundary_data_directory`, `boundary_data_path` and `plot_path`. Setting one to an absolute path
-overrides `data_root` for that entry only.
+`boundary_data_directory`, `boundary_data_path` and `plot_path`. An absolute path overrides
+`data_root` for that entry only.
 
 # Fields
 - `data_root`: Directory holding this setup's boundary files. Required.
@@ -83,15 +81,13 @@ overrides `data_root` for that entry only.
 - `open_edges`: Lateral boundaries the domain is open on, each one of `:south`, `:north`, `:west` or
   `:east`. Write one `Symbol` for a single edge or a collection for several — a domain in the open
   ocean names all four — and the constructor normalizes either to a `Vector{Symbol}`. Required, and
-  stated only here: the download subsets a band along each, `prepare_boundary_data` regrids onto each and
-  writes them all into one file, `water_mask` unmasks each edge's velocity face row for both this
-  pipeline and the interior forcing's, and the open lateral boundary condition puts its schemes on
-  every one of them.
+  stated only here: the download subsets a band along each, `prepare_boundary_data` regrids onto each
+  into one file, `water_mask` unmasks each edge's velocity face row, and the open lateral boundary
+  condition puts its schemes on every one of them.
 - `margin`: Degrees of latitude/longitude the download reaches past the boundary row, on both
   sides. Must leave room for the source cells the bilinear interpolation reads around the row —
   NorKyst's spacing is 800 m, so a few hundredths of a degree. Kept small because the download is
-  hourly: the whole domain box at 24 records a day is more than twenty times the interior forcing,
-  while a thin band is a tenth of the box.
+  hourly.
 - `architecture`: Where `prepare_boundary_data` interpolates — `:auto`, `:cpu` or `:gpu`, resolved by
   `interpolation_architecture`.
 - `catalog_url`, `opendap_url`: The hourly NorKyst collection's own public endpoints; the only
@@ -116,10 +112,8 @@ mutable struct NorKystBoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
     stop_date::DateTime
 end
 
-# A hand-written keyword constructor rather than `Base.@kwdef`, so `open_edges` may be written as one
-# `Symbol` or as a collection of them and is normalized here: `lateral_edges` validates each edge and
-# rejects a repeat, and every consumer then iterates one shape. `@kwdef` would `convert` instead, and
-# `convert(Vector{Symbol}, :south)` has no method.
+# Hand-written rather than `Base.@kwdef` so `open_edges` may be one `Symbol` or a collection:
+# `lateral_edges` validates and normalizes it, and `convert(Vector{Symbol}, :south)` has no method.
 function NorKystBoundaryDataConfig(;
     data_root,
     output_directory,
@@ -222,23 +216,17 @@ curvilinear axes to eastward/northward before being returned.
 
 ROMS writes `ubar`/`vbar` along its grid's x and y axes, and NorKyst's grid is rotated about 59
 degrees from east in the Oslofjord region — so `vbar` is very nearly the *eastward* barotropic
-velocity there, not the northward one. Left unrotated it reaches `GravityWaveRadiation` as the
-exterior transport normal to a south edge, which is a signal of roughly the right magnitude and
-essentially no correlation with the true normal flow (measured: 0.03) — a persistent spurious
-transport across the boundary rather than a small error.
+velocity there. Left unrotated it would reach `GravityWaveRadiation` as a spurious transport across
+the boundary, uncorrelated with the true normal flow.
 
-The 3D `u_eastward`/`v_northward` need none of this, being derotated upstream by met.no. The
-collection publishes no barotropic equivalent, which is the only reason this method exists.
+The 3D `u_eastward`/`v_northward` need no rotation, being derotated upstream by met.no.
 
-The rotation is applied on the native source grid, before any interpolation, for the same reason
-`nora3_source.jl` rotates NORA3's winds there: the angle is a property of the source geometry, and
-after interpolation the two components live on different edge rows under different masks and can no
-longer be combined.
+The rotation is applied on the native source grid, before any interpolation, as `nora3_source.jl`
+does for NORA3's winds: after interpolation the two components live on different edge rows under
+different masks and can no longer be combined.
 
-`angle` is read from whichever file the reader has open rather than cached, which is safe because it
-is grid geometry — every monthly file of one subset carries the same plane — and cheap, being a single
-46x63 plane against seven full slabs of real work in the same step. It is read *after* the two
-`blended_slab` calls, since those are what leave the reader pointing at a file at all.
+`angle` is grid geometry, so it is read from whichever file the reader has open, after the two
+`blended_slab` calls, since those leave the reader pointing at a file.
 """
 function boundary_source_slab(
     config::NorKystBoundaryDataConfig,
@@ -267,9 +255,8 @@ in `boundary_data_directory(config)` subset to the box `boundary_domain` derives
 `open_edges(config)` and `target_grid`. A month whose file already exists is skipped, so an interrupted
 download resumes.
 
-For a single open edge that box is a `config.margin`-wide band along the edge, which is what keeps an
-hourly download affordable. For several it is their bounding box, which for opposite edges is the whole
-domain — see `boundary_domain` for why it stays one box.
+For a single open edge that box is a `config.margin`-wide band along the edge. For several it is
+their bounding box, which for opposite edges is the whole domain — see `boundary_domain`.
 """
 function fetch_boundary_data(target_grid, config::NorKystBoundaryDataConfig)
     output_directory = boundary_data_directory(config)
@@ -298,9 +285,8 @@ end
 
 Download one month of hourly NorKyst into a single NetCDF, subset to the boundary band.
 
-The interior download's `process_month` in shape, and it shares every helper below the driver, but a
-separate function: this collection has its own catalog, its own filename pattern and 24 records per
-file rather than one, and folding both into one driver would mean a config-shaped branch inside it.
+Parallels the interior download's `process_month`, but this collection has its own catalog, filename
+pattern and 24 records per file.
 """
 function process_boundary_month(year, month, longitude, latitude, config::NorKystBoundaryDataConfig; files = nothing)
     files = isnothing(files) ? list_opendap_files(catalog_url = config.catalog_url) : files

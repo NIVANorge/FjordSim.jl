@@ -39,7 +39,7 @@ data_root = fjord_data_root("drammensfjorden")
 # Stated here and passed to the grid and to every model component below, rather than set on
 # `Oceananigans.defaults.FloatType` — see `EvenGrid`'s `float_type`.
 FT = Float32
-# The whole of 2020, a leap year. Every dataset below is downloaded and prepared for the same period.
+# Every dataset below is downloaded and prepared for the same period.
 start_date = DateTime(2020, 1, 1)
 stop_date = DateTime(2021, 1, 1)
 
@@ -54,9 +54,7 @@ FjordConfig(
         longitude = (10.20, 10.50),
         latitude  = (59.53, 59.76),
         # A geometric stretch, ratio 1.33 tapering to ~13 m, from a 1 m surface cell to a
-        # deepest face at -130 m — the inner basin reaches 124 m. The 11 levels ending at
-        # -100 m in 25 m steps that this replaced left the basin floor outside the grid and,
-        # where it did not, held it in one 25 m cell with no vertical structure.
+        # deepest face at -130 m — the inner basin reaches 124 m.
         z_faces   = [
             -130.0, -116.6, -103.4, -90.4, -77.6, -65.0, -53.0, -42.2, -33.2,
             -25.8, -19.8, -15.0, -11.2, -8.2, -5.8, -3.8, -2.2, -1.0, 0.0,
@@ -78,8 +76,8 @@ FjordConfig(
         # bodies, and this domain holds several. It also drops Sandebukta, which enters the
         # fjord from the south and is therefore disconnected at this cut.
         major_basins          = 1,
-        # The Oslofjord smoothing set, which this setup carried none of; `DybdedataConfig`
-        # documents the failure each stage prevents. `open_boundary_land_cells` is 2 rather
+        # The Oslofjord smoothing set; `DybdedataConfig` documents the failure each stage
+        # prevents. `open_boundary_land_cells` is 2 rather
         # than Oslofjord's 5 because half of this southern row is land, so the stage has far
         # more to flood here, and every cell it floods lacks an exterior profile of its own.
         minimum_depth         = 2.0,
@@ -119,9 +117,8 @@ FjordConfig(
         start_date        = start_date,
         stop_date         = stop_date,
         # Discovery at Oslofjord's threshold: every mouth NVE has in this domain carrying
-        # 0.5 m³/s or more, sized by its own REGINE catchment. It replaced the OF800
-        # dataset's outlet table, which landed one river in the domain, 602 m from the
-        # nearest water. No river coordinate appears in this file.
+        # 0.5 m³/s or more, sized by its own REGINE catchment. No river coordinate appears in
+        # this file.
         minimum_discharge = 0.5,
         # The vertical Courant bound on the 1 m top cell, as on `oslofjorden`: 1 mm/s is
         # w·Δt/Δz = 0.18 at the 3-minute `max_time_step` below. On 99 m cells that spreads
@@ -185,15 +182,12 @@ FjordConfig(
             base = (
                 # CATKE takes `w★ = sqrt(max(minimum_tke, e))`, so this floor, not the
                 # prognostic TKE, sets κ = 0.098·e_min/N over most of the column.
-                # `oslofjorden.jl` has moved to 7e-7, measured there; this setup has not been
-                # run at 7e-7.
                 CATKEVerticalDiffusivity(FT; minimum_tke = 7e-6),
                 # A biharmonic coefficient is only meaningful against Δx⁴, and this grid's
                 # 99 m cell is a factor 14 smaller in Δx⁴ than Oslofjord's 193 m one. 1e3
                 # damps the 2Δx mode with a 101 min e-folding (`Δx⁴/16ν₄`) against
                 # Oslofjord's 72 min at 2e4, and leaves a 3026 s explicit-stability limit
-                # `Δt ≤ Δx⁴/32ν₄` that `AdaptiveTimeStep` never measures. The 1e5 this file
-                # once copied put that limit at 24 s, below the steps the run takes.
+                # `Δt ≤ Δx⁴/32ν₄` that `AdaptiveTimeStep` never measures.
                 HorizontalScalarBiharmonicDiffusivity(FT; ν = 1e3, κ = 1e2),
             ),
             width_cells = 16,

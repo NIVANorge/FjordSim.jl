@@ -250,12 +250,9 @@ diffusivity that ramp to zero inward from every open lateral edge.
 
 An open lateral boundary radiates as well as admits, and a radiation condition diagnosing its own
 phase speed against a tide, a wind and a river plume leaves grid-scale noise on the boundary row
-that the interior has to absorb. Without a sponge nothing absorbs it: the biharmonic viscosity a
-setup names for the interior damps the grid scale but is not what removes a metre-per-second
-boundary response, and the open-boundary nudging pulls the boundary row towards the exterior data
-rather than smoothing along it. What that noise does, given time, is accumulate in the poorly
-ventilated bottom cells nearest the boundary until their density anomaly drives its own
-circulation.
+that the interior has to absorb. The biharmonic viscosity a setup names for the interior damps the
+grid scale but does not remove a strong boundary response, and the open-boundary nudging pulls the
+boundary row towards the exterior data rather than smoothing along it.
 
 A *viscous* sponge rather than a tracer relaxation band, deliberately: a band relaxing T and S a few
 cells inside the domain fights the boundary condition, which is nudging the same variables at the
@@ -268,38 +265,17 @@ and so cannot disagree with one.
 - `viscosity`, `diffusivity`: `ν` and `κ` in m² s⁻¹ *at* the open edge, falling to zero at
   `width_cells`.
 
-`viscosity` is bounded by explicit horizontal-diffusion stability, not by taste: the time step must
-satisfy `Δt ≤ Δx² / 4ν`, which on a 193 m cell is 310 s at `ν = 30` and 155 s at `ν = 60`. A value
-that pushes that bound under the time-stepping config's `max_time_step` caps the run's time step
-instead of the CFL doing it, so raise it only alongside that number.
+`viscosity` is bounded by explicit horizontal-diffusion stability: the time step must satisfy
+`Δt ≤ Δx² / 4ν`. A value that pushes that bound under the time-stepping config's `max_time_step`
+caps the run's time step instead of the CFL doing it, so raise it only alongside that number.
 
 The edges are **not** a field. They come from the setup's `AbstractBoundaryDataConfig` through
-`open_edges`, which is where a domain's open boundaries are stated, so a setup that later opens a
-second edge sponges both without a second edit. A setup naming no boundary config has no open edge,
-and `model_closure` then returns `base` unchanged.
+`open_edges`, which is where a domain's open boundaries are stated. A setup naming no boundary config
+has no open edge, and `model_closure` then returns `base` unchanged.
 
-# The alternative, and what it would buy
-
-The other standard shape for this is a *restoring* sponge: a `Relaxation` forcing over a mask near
-the boundary, pulling each field towards a prescribed exterior state. NumericalEarth's
-`DatasetRestoring` is the ready-made version, and a regional Arctic configuration using it nudges
-`T` and `S` at `1/1day` but `u` and `v` at `1/20minutes` over a Gaussian mask four cells wide — that
-is, velocities some seventy times harder than tracers, on the reasoning that it is the *momentum*
-field near the boundary that has to stay matched to what is prescribed.
-
-That asymmetry is worth taking seriously, because it is the same conclusion the Oslofjord diagnosis
-reached from the other end: the boundary row's velocity was 3–7x the interior's, and the tracer
-extremes followed from it rather than the reverse. It is why `viscosity` is set above `diffusivity`
-here rather than equal to it.
-
-FjordSim cannot simply adopt the restoring form, and the reason is worth knowing before anyone tries.
-A relaxation forcing needs a *target* in the sponge band, and the exterior state this setup prepares
-exists only **at** the boundary row — `boundary_series` returns reduced `FieldTimeSeries`, one cell
-thick. The only three-dimensional target available is `forcing.nc`, whose lambdas
-`prepare_forcing` deliberately writes as zero; reinstating a band there for `u` and `v` alone would
-be the faithful translation, and would *not* run into the objection that killed the old tracer band,
-since that band fought the open boundary's own tracer nudging and a velocity band does not touch
-tracers. It is the obvious next thing to try if this sponge proves too blunt.
+A restoring sponge (a `Relaxation` forcing over a mask near the boundary) is not available: it needs
+a target in the sponge band, and the prepared exterior state exists only at the boundary row —
+`boundary_series` returns reduced `FieldTimeSeries`, one cell thick.
 """
 struct BoundarySponge{C} <: AbstractClosureConfig
     base::C
@@ -349,14 +325,10 @@ end
 
 The sponge's `ν` and `κ` at one node, in Oceananigans' **discrete** diffusivity form.
 
-Discrete rather than continuous, and not by preference: `ScalarDiffusivity` only threads
-`parameters` through when `discrete_form = true`. With `discrete_form = false` it stores the bare
-function and calls it as `ν(λ, φ, z, t)` — four arguments, `parameters` silently dropped, despite
-the constructor accepting them. A five-argument method then never matches, and because the call is
-inside a GPU kernel the `MethodError` surfaces as `InvalidIRError: unsupported call to an unknown
-function (call to jl_f_throw_methoderror)` from a frame elsewhere in the tendency kernel — which
-says nothing about the closure at all. The discrete form is the path that actually carries
-`parameters`, so it is the one to use.
+Discrete form is required: `ScalarDiffusivity` only threads `parameters` through when
+`discrete_form = true`. With `discrete_form = false` it calls the function as `ν(λ, φ, z, t)` and
+silently drops `parameters`, so on a GPU the missing method surfaces as an `InvalidIRError` from a
+frame elsewhere in the tendency kernel.
 
 `ℓx, ℓy, ℓz` are the location Oceananigans wants the coefficient at, which differs between the
 viscosity's four staggered flavours; `node` is what turns them into coordinates. The vertical node
@@ -517,9 +489,8 @@ and a default would let the next setup silently inherit it, so a setup that forg
 setup that passes nothing extra still writes `extra_kwargs = (;)`.
 
 Ten type parameters. Nine are components, and the tenth collapses the rest: rather than one field
-per remaining constructor keyword — `HydrostaticFreeSurfaceModel` alone has eight this does not name
-— `extra_kwargs` carries all of them in one `NamedTuple`. **Do not add an eleventh**; anything new goes
-inside `extra_kwargs`, which is exactly what it is for. The "config" testset guards the count.
+per remaining constructor keyword, `extra_kwargs` carries all of them in one `NamedTuple`. **Do not
+add an eleventh**; anything new goes inside `extra_kwargs`. A test guards the count.
 
 # `extra_kwargs`
 
@@ -534,14 +505,11 @@ A `NamedTuple` with up to three slots, one per constructor `coupled_model` calls
 
 An omitted slot is empty. The escape hatch can only **add**: the constructor rejects a slot key that
 duplicates a keyword `coupled_model` already passes, because a splat wins over an explicit keyword,
-so a stray `tracers` in `ocean_model` would silently disagree with `model_tracers` — which
-`build_simulation` already used to build the forcing and the boundary conditions before the model
-existed.
+so a stray `tracers` in `ocean_model` would silently disagree with `model_tracers`, which
+`build_simulation` uses to build the forcing and the boundary conditions before the model exists.
 
 The keyword constructor is hand-written rather than `Base.@kwdef`, because `extra_kwargs` needs
-validating at construction. That also puts this type in the same category as `SnapshotWriter` and
-`ProgressCallback` rather than `RunConfig`'s: the `Base.@kwdef`-on-a-parametric-struct rule
-that makes `loops = 1.0` a `MethodError` there does not apply here.
+validating at construction.
 """
 struct CoupledHydrostaticModel{B,C,TA,MA,TR,CO,SI,RF,FS,EK<:NamedTuple} <: AbstractModelConfig
     buoyancy::B
@@ -793,13 +761,10 @@ end
 The same idea as `SnapshotWriter`, written to JLD2 instead of NetCDF.
 
 It exists for the fields NetCDF cannot take. Oceananigans' NetCDF writer cannot emit a
-`(Center, Center, Nothing)` *user output* at all — the free surface `η` asks for a singleton
-`z_aaf = [0.0]` while the grid's own vertical coordinate already owns that name with the real faces,
-and the writer raises rather than reconciling them. Measured: it fails beside the 3D fields, in a
-file of its own, and with `include_grid_metrics = false`. `bottom_height` is the same location and
-*is* written, because grid metrics take a different path, so this is an upstream defect in the
-user-output path rather than something a setup can configure around. JLD2 serializes the array and
-has no dimension table to collide with.
+`(Center, Center, Nothing)` *user output*: the free surface `η` asks for a singleton `z_aaf = [0.0]`
+while the grid's own vertical coordinate already owns that name with the real faces, and the writer
+raises rather than reconciling them. JLD2 serializes the array and has no dimension table to
+collide with.
 
 Use it for `η` and for anything else z-reduced; keep the 3D fields in `SnapshotWriter`, whose NetCDF
 output is what every downstream reader here expects.
@@ -923,9 +888,8 @@ schedule. One file per station.
 
 The counterpart of `SnapshotWriter` for validation rather than for maps. A snapshot of the full
 domain costs `Nx * Ny * Nz` per record, so the cadence a model-observation comparison needs — hourly
-for a current meter, ten-minutely for a tide gauge — is unaffordable over a multi-year window,
-while the same cadence at a dozen points is nothing. `examples/oslofjorden/oslofjorden.jl` writes
-164 GB of daily 3D fields over two years and about 170 MB of station series beside them.
+for a current meter, ten-minutely for a tide gauge — is unaffordable over a long window, while the
+same cadence at a dozen points is cheap.
 
 One `NetCDFWriter` per station rather than one for all of them, because Oceananigans takes a single
 `indices` per file and a station is `indices = (i, j, :)`. So this writer occupies one
@@ -941,10 +905,8 @@ One `NetCDFWriter` per station rather than one for all of them, because Oceanani
 - `stations`: the positions to write at.
 - `interval`, `overwrite_existing`: the schedule and the clobber policy.
 - `search_radius`: how many cells out to look for water when a station's own cell is dry. Stations
-  sit at the coast — a beach thermometer, a mooring in a narrow sound — and at a couple of hundred
-  metres per cell several of them land on the wrong side of the model coastline. A station with no
-  water in reach is dropped with a warning rather than failing the run, since one unusable station
-  is not a reason to lose a multi-week simulation.
+  sit at the coast, so on a coarse grid some land on the wrong side of the model coastline. A
+  station with no water in reach is dropped with a warning rather than failing the run.
 """
 struct StationWriter{V<:Tuple{Vararg{Symbol}}} <: AbstractWriterConfig
     name::Symbol
@@ -1016,9 +978,8 @@ dimension. For many stations, such as a section along a fjord.
 
 A `StationWriter` costs per station: Oceananigans compiles a kernel for each window it computes
 into, because `KernelParameters` carries the window's offset in its type, so every station compiles
-its own centred-velocity, grid-metric and immersed-boundary kernels. Measured on the CPU with T, S,
-u and v: 5.1 s of start-up and 8 ms per write per station. Here the station indices are data, so one
-gather kernel per variable serves every station.
+its own centred-velocity, grid-metric and immersed-boundary kernels. Here the station indices are
+data, so one gather kernel per variable serves every station.
 
 Stations are placed (`station_cells`) and `u`, `v` centred (`station_outputs`) exactly as by a
 `StationWriter`. The file holds each variable as `(station, level, time)`, the per-station metadata a
@@ -1099,21 +1060,18 @@ end
 
 A JLD2 checkpoint of the coupled model's prognostic state, on a `TimeInterval` schedule.
 
-Naming one is what makes a run resumable; a setup that names none writes no checkpoints at all,
-which is how "checkpointing off" is now spelled. `pickup` without one is a configuration error
-rather than a run that fails on its first `run!`.
+Naming one is what makes a run resumable; a setup that names none writes no checkpoints at all.
+`pickup` without one is a configuration error rather than a run that fails on its first `run!`.
 
-Oceananigans 0.110 checkpoints *only* `prognostic_state(simulation)`, so the `Checkpointer`
-docstring's warning that objects containing functions cannot be serialized does not apply here:
-`ForcingFromFile`, its `FieldTimeSeries` backend and the `FreshwaterExchange` in the tracer top
-boundary conditions are all outside that state. CATKE's diffusivities and its `e` tracer are inside
-it, which is why a checkpoint is a few hundred MB on a real grid and why `cleanup` exists.
+Only `prognostic_state(simulation)` is checkpointed (Oceananigans 0.110), so objects containing
+functions, such as `ForcingFromFile`, its `FieldTimeSeries` backend and the `FreshwaterExchange` in
+the tracer top boundary conditions, are outside it. CATKE's diffusivities and its `e` tracer are
+inside it, which is why a checkpoint is large and why `cleanup` exists.
 
-`cleanup` is the field that decides how many of them survive, since a checkpoint's filename carries
-the iteration and every fire writes a new one: `true` deletes all but the newest after each write.
-There is deliberately no `overwrite_existing` twin of the snapshot writer's. `Checkpointer` accepts
-one, `overwrite_files`, but never reads it — `write_output!` opens `jldopen(path, "w")` regardless —
-so naming it here would advertise a choice the run does not have.
+`cleanup` decides how many checkpoints survive, since a checkpoint's filename carries the iteration
+and every fire writes a new one: `true` deletes all but the newest after each write. There is no
+`overwrite_existing` twin of the snapshot writer's: `Checkpointer` accepts `overwrite_files` but
+never reads it, since `write_output!` opens the file with `"w"` regardless.
 """
 struct CheckpointWriter <: AbstractWriterConfig
     interval::Float64
@@ -1140,14 +1098,11 @@ A callback that reports on the run at a `TimeInterval`.
 - `name`: the key it occupies in `simulation.callbacks`, so a setup can attach several diagnostics
   without one silently replacing another.
 - `interval`: seconds of model time between reports.
-- `report`: the callback function itself, taking the simulation. `FjordSim.Utils.progress` is what
-  every setup uses, and naming it here is what makes it swappable at all.
+- `report`: the callback function itself, taking the simulation. `FjordSim.Utils.progress` is the
+  usual one.
 
-That last field is the whole point of the type. What a run reported used to be a hardcoded
-`Callback(progress, TimeInterval(config.progress_interval))` under the fixed key `:progress`, so a
-setup could change how *often* it reported and nothing else. Note that `progress` itself reaches
-`sim.model.ocean.model.tracers.T`, so a model whose `tracers` omits `:T` needs its own `report` —
-otherwise it crashes at the first fire, after the whole model has compiled.
+`progress` reaches `sim.model.ocean.model.tracers.T`, so a model whose `tracers` omits `:T` needs its
+own `report`, or the run crashes at the first fire, after the whole model has compiled.
 """
 struct ProgressCallback{R} <: AbstractCallbackConfig
     name::Symbol
@@ -1285,11 +1240,10 @@ open-boundary files and which atmosphere reader all come from `forcing_config`, 
 `boundary_data_config` and `atmosphere_config`.
 
 `start_date` is a field rather than something derived from an input file because every prepared
-file has its *own* first record, and each reader used to zero its own axis there: the Oslofjord
-forcing starts at 12:00 and its atmosphere at 00:00, which silently ran the two twelve hours out
-of phase. One stated instant is the only thing they can all agree on, and
-`validate_time_coverage` checks each file actually spans `[start_date, stop_date]`
-rather than letting `Cyclical()` wrap the shortfall.
+file has its *own* first record, and zeroing each reader's axis there would run files with different
+first records out of phase. One stated instant is the only thing they can all agree on, and
+`validate_time_coverage` checks each file actually spans `[start_date, stop_date]` rather than
+letting `Cyclical()` wrap the shortfall.
 
 `Base.@kwdef` on a *parametric* struct generates a constructor that does not convert, so every
 field has to be given in its declared type — `loops = 1`, not `1.0`. The nested configs are the
@@ -1343,9 +1297,8 @@ run_architecture(config::RunConfig) =
 The global attribute a snapshot file records its `start_date` in.
 
 The snapshot writer's own time axis is seconds from model zero, which says nothing about the
-calendar instant zero stood for — so a later `FromResults(path, date)` would have no way to turn a
-date into a record. Writing the instant into the file it describes keeps that knowledge with the
-data instead of making it a second config field that could disagree with the first.
+calendar instant zero stood for, so `FromResults(path, date)` needs it recorded in the file to turn a
+date into a record.
 """
 const RESULTS_START_DATE_ATTRIBUTE = "start_date"
 
@@ -1381,8 +1334,8 @@ when `date` is `nothing`.
 
 A relative `path` resolves against `results_root`, like `output_file` does. Naming a `date` requires
 the file to carry the `$RESULTS_START_DATE_ATTRIBUTE` attribute `build_simulation` writes, since a
-snapshot's time axis is seconds from its own model zero; files written before that attribute existed
-can only be read by their last record. The date takes the nearest record within half the snapshot
+snapshot's time axis is seconds from its own model zero; a file without it can only be read by its
+last record. The date takes the nearest record within half the snapshot
 interval, so any record is reachable by its scheduled instant although an adaptive time step writes
 it a little late — see `results_record_index`.
 """
@@ -1409,14 +1362,11 @@ is the whole setup, so each kind of source reads the component its data comes fr
 the prepared forcing, `FromInitialState` the prepared initial state, `FromResults` the run's
 `results_root`.
 
-Dispatched on the kind of source, so `coupled_model` never learns that there is more than one:
-it still receives something splattable and still applies it with a single `set!`.
-A `NamedTuple` — constants, functions or fields — passes straight through, which is what every
-setup did before the other two existed.
+Dispatched on the kind of source, so `coupled_model` receives something splattable and applies it
+with a single `set!`. A `NamedTuple` — constants, functions or fields — passes straight through.
 
-What gets set is every tracer in `tracers` (the model config's `model_tracers`) plus `u` and `v`, intersected with
-what the source file actually carries — see `state_variables`. Nothing is enumerated here, so adding
-a biogeochemical tracer to a setup is enough to have it read back.
+What gets set is every tracer in `tracers` (the model config's `model_tracers`) plus `u` and `v`,
+intersected with what the source file actually carries — see `state_variables`.
 
 The free surface `η` and any closure-owned tracer the config does not name (CATKE's `e`) keep their
 defaults, so reading a state in is a *warm start*, not a restart: the barotropic mode and the
@@ -1538,8 +1488,8 @@ zero, so the instant that zero stood for has to come from the file's own
 
 `date` names the nearest record, which must lie within `record_tolerance` of it: under an adaptive
 time step a `TimeInterval` writer fires on the first step past each scheduled instant, so its
-records drift off the schedule by up to a step (the daily records of a 640-day Oslofjord run sat as
-much as 35 s late). The instant actually read is logged, since it is not quite the one asked for.
+records drift off the schedule by up to a step. The instant actually read is logged, since it is not
+quite the one asked for.
 """
 results_record_index(filepath, ds, ::Nothing) = ds.dim["time"]
 
@@ -1723,12 +1673,11 @@ loop_output_path(writer::AbstractWriterConfig, config::AbstractRunConfig, loop) 
 Whether a writer config contributes a `Checkpointer` — `Checkpointing()` or `NotCheckpointing()`,
 defaulting to the latter.
 
-A trait rather than an `isa` test at each of the three sites that need the answer, because the
-answer has to be exact. `run!(…; checkpoint_at_end)` with no checkpointer to find does not fail: it
-writes `checkpoint_iteration<N>.jld2` into the working directory behind a `@warn`, and
-`run!(…; pickup)` with two of them cannot tell which to resume. It is also what lets
-`build_simulation` reject `pickup` without a checkpointing writer as a configuration error, which
-was not expressible while checkpointing was a threshold on a float.
+A trait rather than an `isa` test at each site that needs the answer, because the answer has to be
+exact. `run!(…; checkpoint_at_end)` with no checkpointer to find does not fail: it writes
+`checkpoint_iteration<N>.jld2` into the working directory behind a `@warn`, and `run!(…; pickup)`
+with two of them cannot tell which to resume. It also lets `build_simulation` reject `pickup`
+without a checkpointing writer as a configuration error.
 """
 abstract type CheckpointTrait end
 struct Checkpointing <: CheckpointTrait end
@@ -1864,8 +1813,7 @@ resumed run writes into the loop it left off in.
 
 `pickup` with no checkpointing writer is rejected here rather than left to fail inside `run!`,
 because it is a statement the config contradicts: nothing this run writes could ever be resumed
-from. That check only became expressible once checkpointing was a writer rather than a threshold on
-a float.
+from.
 
 Since checkpoints carry no run tag, this is whatever state `results_root` holds, whichever launch
 wrote it and whatever `start_date` it was written under — there is one resumable run per results
@@ -1930,18 +1878,12 @@ end
 The fields `writer.variables` names, as the `NamedTuple` an output writer consumes. `model` is the
 ocean model, or the sea-ice model for a `SeaIceSnapshotWriter`.
 
-Shared by all four output writers: which names a model has, and the error naming the ones it does
-not, are the same question whatever the file format and whatever part of the domain is written.
-
 Resolved through `Oceananigans.fields`, the model's own flattened view of its velocities, free
-surface, tracers and auxiliary fields — so a setup that adds a biogeochemical tracer, or names `w`,
-`η` or CATKE's `e`, gets it written without this module learning what those are. Nothing is
-enumerated here, the same rule `state_variables` follows on the read side.
+surface, tracers and auxiliary fields, so no variable is enumerated here.
 
 A name the model does not have is an **error**, unlike `state_variables`, which intersects and moves
-on. The asymmetry is deliberate and worth keeping: that function serves two kinds of file whose
-variable sets legitimately differ and which no config named, while here the setup wrote the name
-down. An over-eager error costs a typo fix; a silently dropped variable costs a whole run.
+on: that function serves files whose variable sets legitimately differ and which no config named,
+while here the setup wrote the name down.
 """
 function snapshot_outputs(
     writer::Union{
@@ -2014,12 +1956,8 @@ end
 
 Attach a `JLD2Writer` to the *ocean* simulation, beside the NetCDF snapshots.
 
-Same shape as the `SnapshotWriter` method — same output resolution through `snapshot_outputs`, same
-replace-and-close of a writer already under this name, same per-loop filename — and differs only in
-the writer it builds. `with_halos = false` so a stored array is the interior alone.
-
-`snapshot_outputs` is shared rather than duplicated: which names a model has, and the error naming
-the ones it does not, are the same question whatever the file format.
+Same as the `SnapshotWriter` method apart from the writer it builds. `with_halos = false` so a
+stored array is the interior alone.
 """
 function attach_writer!(
     simulation,
@@ -2230,7 +2168,7 @@ centre — so `u` and `v` come out at the station's tracer point, beside `T` and
 
 A station writes one column, `indices = (i, j, :)`, and on a C grid that column of `u` is the west
 face of the cell and of `v` the south face. Next to the coast one of those faces is often closed,
-and a closed face holds zero: Slagen's `v` was zero at every level. The centre value is the mean of
+and a closed face holds zero. The centre value is the mean of
 the two opposite faces, so a closed one halves the velocity rather than hiding it. The vertical
 location is left alone; `w` stays on its faces, as the profile depths say.
 """
@@ -2291,10 +2229,9 @@ end
 Log where every station actually landed: its grid indices, the model's water depth there, and how
 far the snap moved it in cells and in metres.
 
-The offset is the number a reader of the validation needs and the one no other record holds. At a
-couple of hundred metres per cell, a station in a narrow sound can be placed a kilometre from where
-its instrument sat, and a disagreement that large is a property of the comparison rather than of the
-model.
+The offset is the number a reader of the validation needs and the one no other record holds: on a
+coarse grid a station in a narrow sound can be placed far from where its instrument sat, and a
+disagreement that large is a property of the comparison rather than of the model.
 """
 function report_station_cells(writer, placed, grid)
     isempty(placed) && return nothing
@@ -2592,7 +2529,7 @@ Install an Oceananigans time-step wizard on `simulation`.
 
 Deliberately does not touch `simulation.Δt`: the starting step is `initial_time_step`, applied once
 when the `Simulation` is constructed, and `restart_loop!` leaves `Δt` alone so a repetition keeps the
-step the previous one converged on rather than re-ramping from one second.
+step the previous one converged on rather than re-ramping.
 """
 function attach_time_stepping!(simulation, config::AdaptiveTimeStep)
     conjure_time_step_wizard!(
@@ -2632,16 +2569,15 @@ Send `simulation` back to the start of its window for repetition `loop`, keeping
 
 Every clock in the coupled model goes back to zero — the coupled model's own, and each component's,
 found by sweeping its properties rather than naming them. Nothing else is reset: the ocean's
-velocities, tracers, CATKE diffusivities and free surface all carry over, which is the whole point.
-`stop_time` is untouched, and so is `simulation.Δt`, so the time-step wizard keeps the step it
-converged on instead of re-ramping from one second.
+velocities, tracers, closure fields and free surface carry over. `stop_time` is untouched, and so is
+`simulation.Δt`, so the time-step wizard keeps the step it converged on instead of re-ramping.
 
 Two things then have to be prodded by hand, and both are silent if they are not.
 
 The prescribed atmosphere and radiation hold their `FieldTimeSeries` window, and rewinding a clock
 does not refill it. `time_step!(::EarthSystemModel)` assembles surface fluxes in
 `maybe_prepare_first_time_step!` *before* it steps the atmosphere, so without this the first step of
-each loop would be forced by last December — which is exactly why `NumericalEarth`'s own
+each loop would be forced by the end of the previous one — which is why `NumericalEarth`'s own
 `reset_clock!` ends with an `update_state!` on the atmosphere.
 
 And the ocean is a `Simulation` of its own, which `run!` never touches: `run!` clears `initialized`
@@ -2676,7 +2612,7 @@ and return it without running it.
 Split from `run_simulation` so a run can be inspected or stepped by hand:
 
 ```julia
-simulation = build_simulation(fjord_config("examples/oslofjorden/oslofjorden.jl"))
+simulation = build_simulation(fjord_config("path/to/setup.jl"))
 run!(simulation)
 ```
 

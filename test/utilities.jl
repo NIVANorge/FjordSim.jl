@@ -2,8 +2,7 @@
 # @testset, because a @testset body is a `let` scope and neither `struct` nor `const` may appear in
 # one.
 #
-# The rule these fixtures exist to enforce: a test asserts *behavior*, never a value a setup chose.
-# A setup file is a scientific statement about one fjord, and its author has to stay free to change
+# A test asserts *behavior*, never a value a setup chose: a setup's author must stay free to change
 # every number in it without a test failing. So nothing here reads a setup.
 
 using Oceananigans:
@@ -272,8 +271,8 @@ const TEST_RESULTS_ROOT = joinpath(tempdir(), "fjordsim_test_results")
 
 Apply `kwargs` to a fixture's field `Dict`, rejecting a name the config does not have.
 
-Shared by the five config fixtures below: a typo in an override would otherwise be silently ignored
-and the test would assert against the default it meant to replace.
+A typo in an override would otherwise be silently ignored and the test would assert against the
+default it meant to replace.
 """
 function override_fields(fields, name_of_factory, kwargs)
     for (name, value) in kwargs
@@ -369,10 +368,7 @@ test_progress_callback(; name = :progress, interval = 1hour, report = progress) 
 Every one of `RunConfig`'s fields, as a `Dict` the constructor can be splatted from.
 
 A `Dict` rather than a `NamedTuple` because the "no field has a default" sweep needs to *remove* one
-field at a time, which `delete!(copy(fields), name)` does and a `NamedTuple` cannot.
-
-The four nested-config fields come from the factories above, so a test that cares about one of them
-overrides just that one.
+field at a time. The nested-config fields come from the factories above.
 """
 function test_run_fields(; kwargs...)
     fields = Dict{Symbol,Any}(
@@ -421,9 +417,8 @@ test_run_config(; kwargs...) = RunConfig(; test_run_fields(; kwargs...)...)
 The grid scaffold every pipeline test needs: an `EvenGrid`, its `LatitudeLongitudeGrid`, a bathymetry
 file written for it, and the `ImmersedBoundaryGrid` read back out of that file.
 
-Reading the file back rather than immersing the in-memory field is deliberate: it is that round-trip
-through `write_bathymetry_file` and `PartialCellBottom` which every caller then exercises, and a mask
-computed against a differently built grid would not be testing what the model sees.
+The grid is read back from the file rather than built from the in-memory field, so every caller
+exercises the `write_bathymetry_file` and `PartialCellBottom` round-trip the model itself uses.
 
 `z_faces` defaults to 10 m cells and `bottom_height` to the deepest face everywhere. Everything stays
 on the CPU. Returns `(; grid_config, underlying_grid, filepath, grid)`.
@@ -482,9 +477,8 @@ A NetCDF file in exactly the layout `prepare_forcing` writes: `Nx`/`Ny`/`Nz` cen
 `Nx_faces`/`Ny_faces` beside them, one `Float32` variable per name plus its `_lambda` twin, `NaN32`
 as the fill value, and a CF-encoded `time`.
 
-The staggering comes from `Forcing.forcing_dimension_names`, the same function `prepare_forcing`
-writes with — spelling the convention out a second time is how a change to it earns a passing test
-and a file the model cannot read.
+The staggering comes from `forcing_dimension_names`, the same function `prepare_forcing` writes with,
+so the fixture cannot drift from the real layout.
 
 - `value(name, index)`: what fills variable `name` at record `index`.
 - `lambda`: what fills every `_lambda` twin. `forcing_from_file` dispatches on lambda's *sign*, so a
@@ -544,8 +538,7 @@ open all round is `edges = (:south, :north, :west, :east)` — one file with fou
 what the real writer produces.
 
 The staggering and rank come from `BoundaryData.boundary_dimension_names`, the same function
-`prepare_boundary_data` writes with, so a change to the layout earns a failing read rather than a
-passing test against a file the model cannot use.
+`prepare_boundary_data` writes with, so the fixture cannot drift from the real layout.
 
 - `value(name, index)`: what fills variable `name` (unprefixed) at record `index`.
 - `land`: an along-boundary index set to `NaN32` in every variable, the way `prepare_boundary_data`
@@ -604,8 +597,8 @@ surface ones.
 rotation gets the identity and can compare `ubar`/`vbar` against the values it wrote.
 
 The projected `X`/`Y` box is derived from the target `longitude`/`latitude` through
-`projected_target_nodes`, so it actually contains the projected target nodes — a box in arbitrary
-metres would put every node outside the source and make `interpolate` extrapolate to `±Inf`.
+`projected_target_nodes`, so it contains the projected target nodes; a box in arbitrary metres would
+put every node outside the source.
 
 This is the only fixture that drives the real `prepare_boundary_data` write path; `write_prepared_forcing`
 and `write_prepared_boundaries` hand-roll the *output* layout instead.

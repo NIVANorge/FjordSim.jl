@@ -15,11 +15,8 @@ grid.
   the processed bathymetry immersed into it. Required. `build_simulation` and every step that
   regrids onto the model grid read it back through this.
 
-Both are FjordSim generics rather than methods on `Oceananigans.LatitudeLongitudeGrid` and
-`Oceananigans.ImmersedBoundaries.ImmersedBoundaryGrid`, which is what the grid hook used to be.
-Those names state a *result* type, so a config describing a rectilinear, single-column or
-curvilinear grid could not implement the hook under either name without lying about what it
-returns. These two name the *role* instead, leaving the return type to the subtype.
+Both name a *role* rather than a result type, so a config describing a rectilinear, single-column
+or curvilinear grid can implement them, the return type being the subtype's.
 
 `FjordSim.Grids.EvenGrid` is the built-in implementation, and returns a `LatitudeLongitudeGrid`
 and an `ImmersedBoundaryGrid` wrapping one.
@@ -93,8 +90,7 @@ how to download and subset it.
 The open edge is *not* a field here. It belongs to the open-boundary data config
 (`AbstractBoundaryDataConfig`), which hangs off `FjordConfig` rather than off this config, and
 reaches `regrid_forcing` as its `edges` keyword — a forcing dataset says nothing about which edge of
-the domain is open. It was a field here while the edge carried an interior relaxation band this
-config's `relaxation_timescale` set the rate of; that band is gone.
+the domain is open.
 
 # Methods a subtype provides
 - `forcing_time_steps(config)`: the downloaded time records, as `SourceRecord`s. Required.
@@ -214,16 +210,13 @@ Open-boundary data is optional: a `FjordConfig` whose `boundary_data_config` is 
 boundary steps entirely, and its lateral boundaries are closed walls — `water_mask` unmasks no
 velocity face row, and no boundary condition has an exterior state to nudge towards.
 
-It hangs off `FjordConfig` rather than off the forcing config, and states the open edge itself. The
-exterior values were always a separate file read by a separate pipeline; being configured *inside*
-the forcing config said otherwise, and meant a setup running with no interior forcing could not have
-a data-driven open boundary at all.
+It hangs off `FjordConfig` rather than off the forcing config, and states the open edge itself, so a
+setup with no interior forcing can still have a data-driven open boundary.
 
-The boundary file is separate from the prepared forcing file rather than a part of it, because the
-exterior state a Flather/Orlanski boundary needs is **hourly** — a daily mean has the tide averaged
-out of it, and elevation with no tide is not worth prescribing. Only the boundary row needs that
-cadence, so it is a few hundred MB rather than the hundreds of GB an hourly interior forcing would
-be. Every variable in the file is named for its side (`south_T`, `south_eta`, …), so a second open
+The boundary file is separate from the prepared forcing file, because the exterior state a
+Flather/Orlanski boundary needs is **hourly** — a daily mean has the tide averaged out of it. Only
+the boundary row needs that cadence, so the file stays far smaller than an hourly interior forcing
+would be. Every variable in the file is named for its side (`south_T`, `south_eta`, …), so a second open
 edge is a set of new variables in the same file rather than a new file or a format change.
 
 # Fields a subtype provides
@@ -465,16 +458,13 @@ Supertype for *closure* configurations. A concrete subtype names a turbulence cl
 its `model_closure(config, grid, boundary_data_config, river_columns)` method builds the closure — or
 closure tuple — that `coupled_model` passes to `HydrostaticFreeSurfaceModel`.
 
-The `closure` field of a model config holds either a pre-built Oceananigans closure
-(the usual case, and what every setup wrote before this supertype existed) or one of these. Which
-one it is is resolved by dispatch on `model_closure`, the way `initial_conditions` is resolved by
-`FjordSim.Simulations.resolve_initial_conditions` — three methods rather than a branch, and an
-identity fallback so a pre-built closure passes through untouched and no existing setup changes.
+The `closure` field of a model config holds either a pre-built Oceananigans closure (the usual
+case) or one of these, resolved by dispatch on `model_closure`, which has an identity fallback so a
+pre-built closure passes through untouched.
 
 It exists because a closure can need what only exists at build time. `FjordSim.Simulations.BoundarySponge`
-needs two such things: the grid, for the domain extent and cell size its ramp is expressed in, and
-the *open edges*, which are stated once on the `AbstractBoundaryDataConfig` and read back with
-`open_edges` — so a setup that opens a second edge cannot end up sponging only the first.
+needs the grid, for the domain extent and cell size its ramp is expressed in, and the *open edges*,
+which are stated once on the `AbstractBoundaryDataConfig` and read back with `open_edges`.
 `FjordSim.Simulations.RiverMouthMixing` needs the columns the rivers enter through, which only the
 river file `add_rivers` wrote knows.
 
@@ -534,11 +524,9 @@ abstract type AbstractBoundaryConditionConfig end
 Supertype for output-writer configurations. A concrete subtype describes one thing a run writes, and
 its `attach_writer!` method attaches it to the simulation.
 
-A tuple of these replaces the hardcoded snapshot writer and the `checkpoint_interval` threshold that
-used to decide whether a `Checkpointer` existed: a setup that wants no checkpoints names no
-checkpointing writer, and a setup that wants two snapshot files at different intervals names two
-writers. Which simulation a writer attaches to — the coupled one or the ocean sub-simulation — is
-the method's business, not the caller's.
+A setup that wants no checkpoints names no checkpointing writer, and one that wants two snapshot
+files at different intervals names two writers. Which simulation a writer attaches to — the coupled
+one or the ocean sub-simulation — is the method's business, not the caller's.
 
 # Fields a subtype provides
 - `output_file`: resolved by `results_path`, **only** for a writer whose `output_path_trait` is
@@ -571,11 +559,8 @@ Supertype for callback configurations. A concrete subtype describes one thing a 
 runs — report progress, accumulate a diagnostic, watch for a stopping condition — and its
 `attach_callback!` method installs it on the simulation.
 
-The same shape as `AbstractWriterConfig`, and for the same reason: what a run reports used to be a
-single hardcoded `Callback(progress, TimeInterval(config.progress_interval))` under the fixed key
-`:progress`, so changing the report, the schedule type, or adding a second diagnostic all meant
-rewriting `build_simulation`. A tuple of these makes each of those a config choice, and a setup that
-wants a silent run names an empty tuple.
+The same shape as `AbstractWriterConfig`. Changing the report, the schedule type or adding a second
+diagnostic is a config choice, and a setup that wants a silent run names an empty tuple.
 
 # Fields a subtype provides
 - `name`: the key it occupies in `simulation.callbacks`. Two callbacks under one name replace each

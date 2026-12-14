@@ -3,19 +3,18 @@
 #
 #     julia --project scripts/extract_initial_state.jl SNAPSHOTS DATE OUTPUT
 #
-# e.g. the 2015-04-01 state of the full Oslofjord validation run, as the start of a 2014 run:
+# e.g.
 #
 #     julia --project scripts/extract_initial_state.jl \
-#         ~/FjordSim_results/oslofjorden_validation_2026-10-16/snapshots_ocean_20261014T142318.nc \
-#         2015-04-01 ~/FjordSim_data/oslofjorden_validation/initial_state_20150401.nc
+#         <results>/snapshots_ocean_<run tag>.nc 2015-04-01 <data>/initial_state_20150401.nc
 #
-# and in the config, `initial_conditions = FromResults(joinpath(fjord_data_root(
-# "oslofjorden_validation"), "initial_state_20150401.nc"))`, which reads the file's only record.
+# and in the config, `initial_conditions = FromResults(joinpath(fjord_data_root("<fjord>"),
+# "initial_state_20150401.nc"))`, which reads the file's only record.
 #
 # `FromResults(SNAPSHOTS, DATE)` reads the same record straight from the snapshot file, which is
 # enough for a local run. This copy is for a run on GCP: a fresh `gcp/fjordsim-gcp run` stages the
-# top-level *.nc of the data directory, not an earlier run's results, so a snapshot file of tens of
-# GB never reaches the VM. This file is ~100 MB and `push-data` uploads it like any prepared input.
+# top-level *.nc of the data directory, not an earlier run's results, so a large snapshot file never
+# reaches the VM. The extracted file is small and `push-data` uploads it like any prepared input.
 # The record is chosen the way `FromResults` chooses it: the nearest one within half the snapshot
 # interval, since an adaptive time step writes each a little late.
 #

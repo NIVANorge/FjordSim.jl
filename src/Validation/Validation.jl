@@ -237,10 +237,10 @@ it also scores what no station writer recorded from the 3D snapshots, summarises
 pools every sample into the depth-band tables (`ValidationConfig`).
 
 Every stage is permissive about missing data on purpose. A validation sweep asks every source for
-every station and variable it might hold, and most combinations are empty: an ADCP that was in the
-water for ten weeks of a twenty-one month run, a CTD programme that visits a station seven times a
-year, a station the grid could not place. Each of those is a blank row, not a failure, and a run
-should be scorable on what exists rather than on everything existing.
+every station and variable it might hold, and most combinations are empty: an instrument deployed
+for part of the run, a station visited a few times a year, a station the grid could not place. Each
+of those is a blank row, not a failure, and a run should be scorable on what exists rather than on
+everything existing.
 
 **Stations are matched between a source and the run by `name`.** A source's station list and the
 setup's station writers have to spell a station the same way — `"OF-1"`, not `"OF1"` — because

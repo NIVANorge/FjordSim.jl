@@ -80,8 +80,8 @@ Running:
       --debug          Resumed run_simulation only: run julia under compute-sanitizer, so a GPU
                        illegal-memory-access is reported at its exact source line and array
                        instead of crashing the driver. Runs the image's already-compiled code, so
-                       unlike --check-bounds=yes it needs no recompile (and none of that flag's
-                       observed OOMs) — trade-off is a much slower run under the sanitizer.
+                       unlike --check-bounds=yes it needs no recompile, which can run out of
+                       memory — trade-off is a much slower run under the sanitizer.
       --cpu            Resumed run_simulation only: run on the CPU even though the setup's
                        `:auto` architecture would pick the VM's GPU. A GPU kernel's on-device
                        backtrace often cannot be symbolicated past "multiple call sites at
@@ -345,8 +345,7 @@ cmd_bootstrap() {
 
 # --- data movement -------------------------------------------------------------------------------
 # The top-level *.nc are the prepared products a simulation reads; subdirectories hold the raw
-# sources only prepare_*/download_* touch. Keeping them apart is what makes a stage-in ~900 MB
-# instead of ~5.5 GB.
+# sources only prepare_*/download_* touch. Keeping them apart keeps a stage-in small.
 sync_pair() {
     local direction="$1" fjord="$2" all="$3" kind="$4"
     local local_root remote

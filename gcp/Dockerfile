@@ -33,8 +33,8 @@ RUN curl -fsSL "https://julialang-s3.julialang.org/bin/linux/x64/${JULIA_VERSION
 
 WORKDIR /workspace
 
-# Dependencies first, so editing `src/` does not re-resolve, re-download or re-precompile 500-odd
-# packages. Manifest.toml is copied deliberately — see "Reproducibility" in gcp/README.md.
+# Dependencies first, so editing `src/` does not re-resolve, re-download or re-precompile the
+# dependencies. Manifest.toml is copied deliberately — see "Reproducibility" in gcp/README.md.
 #
 # Only the *dependencies* are precompiled here. `--project` activates FjordSim's own package
 # environment, so a bare `Pkg.precompile()` would try to precompile FjordSim too and fail with
@@ -58,11 +58,10 @@ COPY Project.toml Manifest.toml ./
 # throwaway precompile of the CUDA chain, which is why it happens here rather than after the full
 # dependency precompile below.
 #
-# 12.4 matches this image's CUDA_VERSION and is one of the toolkits the JLL ships; the driver
-# `bootstrap` installs (615.71.09, CUDA UMD 13.4, on an NVIDIA L4) is newer, which is the only
-# compatibility requirement. Written through
-# `set_runtime_version!` rather than by hand: a hand-rolled LocalPreferences.toml with the same
-# `[CUDA_Runtime_jll] version` entry was silently ignored by `Base.get_preferences`.
+# 12.4 matches this image's CUDA_VERSION and is one of the toolkits the JLL ships; the only
+# compatibility requirement is a host driver at least as new, which `bootstrap` installs. Written
+# through `set_runtime_version!` rather than by hand, which is not reliably picked up by
+# `Base.get_preferences`.
 RUN julia --project -e 'using Pkg; Pkg.instantiate()' \
  && julia --project -e 'using CUDA; CUDA.set_runtime_version!(v"12.4")' \
  && julia --project -e 'using Pkg; Pkg.instantiate()' \
@@ -84,12 +83,12 @@ RUN julia --project -e 'using FjordSim'
 
 # `compute-sanitizer` finds a GPU illegal-memory-access at its exact source line and array by
 # running the already-compiled binary under the CUDA driver's own instrumentation — unlike
-# `--check-bounds=yes`, which forces a recompile of this kernel code and has been observed to OOM
-# on both a 14 GB laptop and a 31 GB VM, and `-g2`, whose symbolicated GPU backtraces GPUCompiler.jl
-# still collapses to "multiple call sites at unknown:0". The apt repo that provides it is already
+# `--check-bounds=yes`, which forces a memory-hungry recompile of this kernel code, and `-g2`,
+# whose symbolicated GPU backtraces GPUCompiler.jl collapses to "multiple call sites at
+# unknown:0". The apt repo that provides it is already
 # configured in this base image (it is how upstream installs the CUDA runtime packages above), so
 # no new keyring is needed the way gcp/bootstrap.sh needs one on the VM's plain Ubuntu image. Placed
-# after the FjordSim precompile so adding it does not invalidate that ~10-20 minute cached layer.
+# after the FjordSim precompile so adding it does not invalidate that slow cached layer.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         cuda-sanitizer-12-4 \
  && rm -rf /var/lib/apt/lists/*

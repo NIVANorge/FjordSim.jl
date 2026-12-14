@@ -154,7 +154,7 @@ optional smoothing stage off:
 | `geonorge_cache`, `regrid_cache` | `true`, `true` | reuse intermediate files |
 
 `DybdedataConfig`'s docstring states the failure each stage prevents and `docs/architecture.md`
-(Bathymetry) why their order is fixed. Check that `max_island_cells` stays below the smallest real
+(Bathymetry) their fixed order. Check that `max_island_cells` stays below the smallest real
 island, and that a known sill comes out at its real depth.
 
 ## The model and run configs

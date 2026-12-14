@@ -145,9 +145,8 @@ end
 """
     vannmiljo_request(endpoint, query, key)
 
-The `Result` list of one POST to the API. Over the Oslofjord box (10-11.2°E, 59-59.9°N), two years
-of T and S were 106 471 values in one 39 s request, so a request per calendar year stays well
-inside the timeout.
+The `Result` list of one POST to the API. Callers request one calendar year at a time, which keeps
+a response of a large box well inside the timeout.
 """
 function vannmiljo_request(endpoint, query, key)
     output = IOBuffer()
@@ -273,9 +272,8 @@ end
 
 Each of `times` mapped to the start of the cast it belongs to: the first time of a run of times
 each less than `span` after that first one. Vannmiljø registers a CTD value at the hour it was
-measured in, so one cast crossing an hour has two times — NIVA's at En-1 on 2024-09-26 started at
-08:01 and was registered at 09:00 down to 4.5 m and at 10:00 below — and would otherwise be read as
-two casts, each of half the column.
+measured in, so one cast crossing an hour has two times and would otherwise be read as two casts,
+each of half the column.
 """
 function cast_starts(times, span)
     sorted = sort(unique(times))

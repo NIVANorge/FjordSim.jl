@@ -147,13 +147,10 @@ using .CLI
 # On the CPU that is a small performance wart. On the GPU it is fatal: Julia emits the dynamic
 # branch as a read of a `const` global, which lowers to a load that is both `atomic` and tagged
 # `!invariant.load`, and LLVM's NVPTX back-end segfaults selecting exactly that pair in
-# `NVPTXDAGToDAGISel::tryLDG`. It does so in 22.1.5, 22.1.7 and 23.1.1 — every
-# `NVPTX_LLVM_Backend_jll` in the General registry — so no version bump escapes it, and neither
-# does any `sm_*`, PTX ISA or stack-size setting. The run dies in codegen before the first time
-# step. The offending load is dead code, kept only because `volatile` forbids deleting it.
+# `NVPTXDAGToDAGISel::tryLDG`. The run dies in codegen before the first time step.
 #
 # A setup with a real sea-ice component never reaches this: its fluxes are ordinary float fields,
-# so the line is already stable. That is why NumericalEarth's own ocean-sea-ice tests never see it.
+# so the line is already stable.
 #
 # `computed_fluxes(::Nothing)` is where the fix belongs, but Julia forbids overwriting another
 # module's method during precompilation, and the interface field cannot be swapped either: it is

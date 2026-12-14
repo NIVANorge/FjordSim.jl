@@ -20,11 +20,7 @@ using ..NorKyst:
 
 # The record of each daily file to keep. The hindcast publishes 24 hourly instants per day where
 # the operational collection publishes one daily mean, and the interior forcing wants a daily
-# cadence: `prepare_forcing` writes `λ = 0` everywhere, so the file's values are read only for
-# initial conditions. Keeping every hour would multiply both the download and the prepared file by
-# 24 for no gain. Hour 12 is chosen rather than a daily mean because it reproduces the operational
-# product's own 12:00 stamp exactly, which is what the `pad_time_steps` arithmetic in the setups is
-# written against.
+# cadence. Hour 12 matches the operational product's own 12:00 stamp.
 const NORKYST_HINDCAST_HOUR = 12
 
 """
@@ -34,11 +30,10 @@ Configuration for downloading and subsetting the Norkyst-v3 hindcast, MET Norway
 NorKyst-800m free run from 2012 onwards.
 
 Identical in role to [`NorKystConfig`](@ref), and carrying the same variables on the same
-polar-stereographic 800 m grid, so the two share every hook except the ones below. Reach for this
-one whenever the run window predates 2017-02-20, which is where the operational archive
-`NorKystConfig` reads begins.
+polar-stereographic 800 m grid, so the two share every hook except the ones below. Use this one for
+a run window that predates 2017-02-20, where the operational archive `NorKystConfig` reads begins.
 
-Two differences are worth knowing before using it:
+Two differences:
 
 - **The files are per day, under `YYYY/MM/`**, rather than one flat catalog of monthly-tagged
   names, so `list_hindcast_files` walks a month's sub-catalog instead of filtering a list.
@@ -46,8 +41,8 @@ Two differences are worth knowing before using it:
   kept, which is what makes the prepared file the same shape and cadence as the operational one.
 
 `output_directory`, `output_file` and `plot_file` are names relative to `data_root`, resolved by
-`forcing_directory`, `forcing_path` and `plot_path`. Setting one to an absolute path overrides
-`data_root` for that entry only.
+`forcing_directory`, `forcing_path` and `plot_path`. An absolute path overrides `data_root` for that
+entry only.
 
 # Fields
 - `data_root`: Directory holding this setup's forcing files. Required.
@@ -80,7 +75,7 @@ end
     forcing_monthly_filename(config::NorKystHindcastConfig, year, month)
 
 Name of the combined monthly NetCDF written for `year` and `month`. Distinct from the operational
-collection's name so the two can share one directory without colliding.
+collection's name, so the two can share one directory.
 """
 forcing_monthly_filename(config::NorKystHindcastConfig, year, month) =
     "Norkyst-v3_ZDEPTHS_$(year)$(lpad(month, 2, '0')).nc"
@@ -98,8 +93,8 @@ end
     hindcast_time_index(ds)
 
 The record of `ds` stamped `NORKYST_HINDCAST_HOUR`, or `nothing` if the file does not carry that
-hour. Selected by the timestamp rather than by position so a short or shifted file is skipped
-instead of contributing the wrong hour.
+hour. Selected by timestamp, so a short or shifted file is skipped instead of contributing the wrong
+hour.
 """
 function hindcast_time_index(ds)
     index = findfirst(date -> Dates.hour(DateTime(date)) == NORKYST_HINDCAST_HOUR, ds["time"][:])
@@ -136,12 +131,11 @@ end
 `process_month`'s counterpart for the hindcast: one source file per day instead of per month, and
 one record kept from each.
 
-The time subsetting rides on machinery that is already there rather than adding any. `subset.ranges`
-is consulted by `variable_indices` for *every* dimension, so putting the wanted time record in it
-under the time dimension's own name makes `write_parameter_chunk!` and
-`write_time_dependent_coordinates!` read that record alone — from OPeNDAP, so the 23 unused hours
-are never transferred. Each day therefore contributes exactly one record, which is why `time_start`
-advances by one rather than by `time_length`.
+`subset.ranges` is consulted by `variable_indices` for every dimension, so putting the wanted time
+record in it under the time dimension's own name makes `write_parameter_chunk!` and
+`write_time_dependent_coordinates!` read that record alone, and the unused hours are never
+transferred. Each day contributes one record, so `time_start` advances by one rather than by
+`time_length`.
 """
 function process_hindcast_month(year, month, target_grid, config::NorKystHindcastConfig)
     year_month = "$(year)-$(lpad(month, 2, '0'))"

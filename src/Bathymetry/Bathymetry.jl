@@ -65,16 +65,13 @@ end
 
 Plotting.plot_path(config::AbstractBathymetryConfig) = joinpath(config.data_root, config.plot_file)
 
-# Matches the fixed loop count and neighbor threshold used in the Oslofjord notebook's
-# post-regrid gap-filling pass.
 const BATHYMETRY_GAP_FILL_PASSES = 10
 const ISOLATED_SEA_CELL_LAND_SIDES = 3
 # A spike needs neighbors to be compared against; two is the minimum that gives a meaningful
 # median and keeps single-cell inlets, which have one wet neighbor, out of it.
 const SPIKE_MIN_WET_NEIGHBOURS = 2
-# `limit_bottom_slope` reaches its target in tens of passes at the slope factors a fjord needs, but
-# its exact convergence test can keep sweeping after that (see the function), so the cap is what
-# stops it in practice and is set high enough that the extra sweeps are affordable.
+# Cap on `limit_bottom_slope` sweeps. Its exact convergence test can keep sweeping after the target is
+# reached (see the function), so the cap is what stops it in practice.
 const SLOPE_LIMIT_MAX_PASSES = 1000
 # How far above `max_slope_factor` the achieved slope may sit before it is a real failure rather than
 # `Float32` rounding on a pair the limiter has driven exactly onto the limit.
@@ -294,13 +291,12 @@ end
 Clean up the regridded bathymetry in place, in ten stages.
 
 First the topological pass every source gets: one diagonal-pair fill, then
-`BATHYMETRY_GAP_FILL_PASSES` rounds of isolated sea/land cell cleanup, following the fixed cleanup
-used for the Oslofjord ROMS-based bathymetry. This removes the checkerboard noise that would
-otherwise skew the neighbor medians a later stage takes.
+`BATHYMETRY_GAP_FILL_PASSES` rounds of isolated sea/land cell cleanup. This removes the checkerboard
+noise that would otherwise skew the neighbor medians a later stage takes.
 
 Then eight optional stages — nine runs, since `snap_partial_bottom_cells` runs once each side of
-slope limiting and sill preservation — each skipped when its parameter is `false` or zero so a source
-that configures none keeps exactly the behavior above: `clear_open_boundary_land` with
+slope limiting and sill preservation — each skipped when its parameter is `false` or zero:
+`clear_open_boundary_land` with
 `open_boundary_land_cells` and `edges`, `fill_small_islands` with `max_island_cells`,
 `remove_narrow_passages` with `close_narrow_passages`, `fill_shallow_spikes` with `spike_ratio`,
 `snap_partial_bottom_cells` with `minimum_cell_fraction`, `limit_bottom_slope` with
@@ -316,8 +312,8 @@ recreate a pocket on an open edge.
 
 `preserve_sill_depths` runs after slope limiting because it is the one stage, the boundary pockets
 aside, that has to have the last word on depth: the limiter raises the deep cell of every steep
-pair, and a carved sill channel is, by construction, deeper than the flanks beside it. It changes no land, so it cannot undo what the
-land-mask stages decided.
+pair, and a carved sill channel is, by construction, deeper than the flanks beside it. It changes no
+land, so it cannot undo what the land-mask stages decided.
 
 `clear_open_boundary_land` is first of the eight, and belongs there for the same reason
 `fill_small_islands` precedes `remove_narrow_passages`: it only ever turns land into sea, so it can
@@ -338,13 +334,9 @@ feature that slope limiting would otherwise smear into its neighbors instead of 
 
 `snap_partial_bottom_cells` runs **twice**, once each side of slope limiting and sill preservation,
 and that is not redundancy. It is the only stage that knows where the vertical faces are, and slope
-limiting moves depths without regard for them, so the limiter is guaranteed to put back slivers the
-snap removed — the tighter the limit, the more of them. Measured on `oslofjorden` at
-`max_slope_factor = 0.25`, one snap before the limiter leaves 2628 slivers (6.0% of bottom cells) in
-the finished field; snapping again afterwards leaves **none**. The price is that the second snap breaks the limit it was just
-handed: the steepest slope goes from 0.250 to 0.307, on 16 pairs out of 84 000. That is the whole
-trade — a slope parameter 23% over its target on a handful of pairs, against six percent of the
-domain's bottom cells being slivers.
+limiting moves depths without regard for them, so the limiter puts back slivers the snap removed —
+the tighter the limit, the more of them. Snapping again afterwards leaves none. The price is that the
+second snap can exceed the slope limit it was just handed, on a few pairs.
 
 The first snap is not made redundant by the second. It hands the limiter a field already aligned to
 the faces, so the limiter has less to move and the second snap has less to correct; and where the
@@ -427,10 +419,8 @@ function smooth_bathymetry_gaps!(
         @info "Raised $(count(h .!= before)) cells to the depth of a structure across them"
     end
 
-    # The stages above move depths without regard for where the vertical faces are, so they put
-    # back the very slivers the snap above removed — and the tighter the slope limit, the more of
-    # them. Snapping again is what makes the stages compose instead of one undoing the other; see
-    # the docstring for what it costs.
+    # The stages above move depths without regard for the vertical faces and put back slivers the
+    # first snap removed; snapping again makes the stages compose. See the docstring.
     (max_slope_factor > 0 || preserve_sills || !isempty(depth_caps)) && minimum_cell_fraction > 0 &&
         (h = snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, "after slope limiting and sill preservation"))
 
@@ -450,9 +440,7 @@ end
     snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, when)
 
 `snap_partial_bottom_cells`, plus the log line saying how many columns it moved and `when` it ran.
-
-A named helper because the stage runs twice — once before slope limiting and once after — and the
-two counts together are what tells a reader how much of the first pass the limiter undid.
+The stage runs twice, and the two counts show how much of the first pass the limiter undid.
 """
 function snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, when)
     snapped = snap_partial_bottom_cells(h, z_faces; minimum_cell_fraction, minimum_depth)
@@ -550,12 +538,12 @@ open_boundary_band(::Val{edge}, Nx, Ny, cells) where {edge} =
 Raise every cell in the boundary row of one open lateral edge to no deeper than the cell inside it,
 so no bottom cell on an open edge is walled off from the interior.
 
-The radiation condition updates the boundary-normal velocity from the two faces inside it. Where
-the edge column reaches a level the column inside it does not, the first of those faces is
-immersed: the scheme reads zero, treats the face as outflow with no phase speed, and leaves it to
-the outflow nudging alone, while the split-explicit corrector adds to it every step. On a 500 m
-shelf grid such faces reached 3.7 m/s in a 1.2 m bottom cell, with the interior under 1.5 m/s.
-An edge cell with land behind it is a pocket over its whole depth and becomes land.
+The radiation condition updates the boundary-normal velocity from the two faces inside it. Where the
+edge column reaches a level the column inside it does not, the first of those faces is immersed: the
+scheme reads zero, treats the face as outflow with no phase speed, and leaves it to the outflow
+nudging alone, while the split-explicit corrector adds to it every step, so the velocity in that
+thin bottom cell grows. An edge cell with land behind it is a pocket over its whole depth and
+becomes land.
 
 Every new depth is the inner neighbour's, which the snap has already put on a face, so no sliver
 is created.
@@ -634,20 +622,14 @@ float type, usually `Float64`, where `face_above` lands on the face exactly; the
 `Float32` happens later, in `write_bathymetry_file`, on a value the snap has already stopped looking
 at. So a snap that is exact when it is made can be undone by the write.
 
-It is undone whenever a face is not representable in `Float32`. Four of `oslofjorden`'s are not —
-−10.8, −7.9, −3.7 and −2.2 all narrow to a hair *below* the face they name. The stored column then
-ends an infinitesimal distance under the face, so the layer beneath is its bottom cell at about
-5 × 10⁻⁸ of full thickness: the pipeline writes out, in the worst possible form, exactly the sliver
-it removed. Measured on `oslofjorden`, 1265 columns, 2.9 % of the domain, every one of them at those
-four faces.
+It is undone whenever a face is not representable in `Float32`: a face like −10.8 narrows to a hair
+*below* the face it names. The stored column then ends an infinitesimal distance under the face, so
+the layer beneath is its bottom cell at about 5 × 10⁻⁸ of full thickness: the pipeline writes out
+exactly the sliver it removed.
 
 Rounding up ends the column a nanometre *above* the face instead, which survives the narrowing and
 reads back as a full bottom cell. The error introduced is at the seventh significant figure of a
 depth in metres.
-
-The old 18-level `z_faces` were every one exactly representable in `Float32`, which is why this never
-bit before, and why it is stated here rather than left as a silent guard: the next setup to write a
-face like −10.8 would hit it again.
 """
 @inline function snap_to_face(FT, face)
     rounded = convert(FT, face)
@@ -768,9 +750,7 @@ named tuple as `native_bathymetry` reads it.
 
 Regridding averages a channel with its flanks, so a strait narrower than a cell comes out as
 shallow as the mean over the cell, and the basin behind it exchanges over a sill the source never
-had. On `oslofjorden_validation` the Svelvik sill, 11 m deep and 180 m wide, regridded to 5.6 m
-while the source on a 48 m grid holds it at 11.3 m; the Kippenes–Breiangen connection lost 18 m the
-same way. Deepening the whole cell to the deepest sounding in it instead would restore the sills
+had. Deepening the whole cell to the deepest sounding in it instead would restore the sills
 and wreck everything else: every cell on a slope would take its deepest corner.
 
 So depth is restored only along paths, and only where a connection was lost. The source's basins and
@@ -1055,20 +1035,12 @@ the grid gives `PartialCellBottom` — 0.2, Oceananigans' default, for the grids
 Such a cell is dangerous out of proportion to its size, and for tracers rather than for momentum.
 It holds a fraction of the water its neighbours do, so any flux into it moves its concentration by a
 large amount, and because it reaches into a layer its neighbours may not reach at all it can be
-nearly cut off horizontally as well. On `oslofjorden` the two worst were at the *open southern
-boundary*: soundings of 51.3 m and 54.5 m against a layer spanning 50 to 75 m, floored to fractions
-of 0.052 and 0.179, with one and two lateral neighbours at their own level because the columns
-beside them (44.1 m, 48.5 m) stop a whole layer higher. Salinity there climbed from 33 to 65 psu and
-temperature from 5 to 28 °C over four and a half days, while the prepared boundary file was asking
-for 33.2 psu and 8.1 °C and the cell was inflowing 70% of the time — the nudging was active
-throughout and simply could not keep up. Across the domain the tracer overshoots were six times
-over-represented in bottom cells with at most one lateral neighbour.
+nearly cut off horizontally as well. On an open boundary the nudging cannot keep such a cell's
+tracers near the boundary data.
 
-Refining `z_faces` is the obvious alternative and it does not substitute: a finer grid gives the
-seabed more faces to cross, so the count of laterally isolated bottom cells *rises* — measured on
-`oslofjorden`, 3.9% of columns on the 18-level grid against 5.0% on the 24-level one that replaced
-it. It is the sliver that has to go, not the layer that has to shrink. The two are complementary,
-and the finer grid makes this stage matter slightly more rather than less.
+Refining `z_faces` does not substitute: a finer grid gives the seabed more faces to cross, so the
+count of laterally isolated bottom cells rises. It is the sliver that has to go, not the layer that
+has to shrink.
 
 Called **twice** by `smooth_bathymetry_gaps!`, once each side of slope limiting and sill preservation;
 see there for why.
@@ -1078,9 +1050,7 @@ the snap has to survive being narrowed to the file's precision — see `snap_to_
 
 Two guards. A column is left alone when the face above is the surface or when snapping to it would
 breach `minimum_depth`, so the stage never dries a cell out or undercuts the depth floor; such a
-column keeps its sliver and `PartialCellBottom` floors it as before. On `oslofjorden` neither guard
-fires, and with both passes in place `PartialCellBottom`'s clamp does not fire anywhere in the
-finished field.
+column keeps its sliver and `PartialCellBottom` floors it as before.
 """
 function snap_partial_bottom_cells(h, z_faces; minimum_cell_fraction, minimum_depth = 0)
     snapped = copy(h)
@@ -1181,8 +1151,8 @@ The set of sea cells (`h < 0`) reachable from `seed` by north/south/east/west st
 `blocked` as land, as a `BitMatrix` the size of `h`.
 
 A hand-rolled flood fill rather than `ImageMorphology.label_components`, which
-`NumericalEarth.remove_minor_basins!` uses: that package reaches FjordSim only transitively, and
-one breadth-first walk is all `remove_narrow_passages` needs.
+`NumericalEarth.remove_minor_basins!` uses: that package is only a transitive dependency, and one
+walk is all `remove_narrow_passages` needs.
 """
 function wet_component(h, seed, blocked)
     Nx, Ny = size(h)
@@ -1285,12 +1255,9 @@ end
 The land cells (`h >= 0`) reachable from `seed` by north/south/east/west steps, as a vector of
 `(i, j)`, marking each of them in `visited`.
 
-The companion of `wet_component` for the other phase, kept separate rather than folded into it:
-that one answers a connectivity question about one candidate cell, takes a `blocked` cell for it
-and returns a full-domain mask, while this one is swept over the whole field. So it needs a
-`visited` buffer shared across components — the thing that makes the sweep walk every land cell
-exactly once, whatever the component count — and the membership list itself, which is what the
-caller fills and measures.
+The companion of `wet_component` for land. It takes a `visited` buffer shared across components, so
+a sweep over the whole field walks every land cell once, and returns the membership list the caller
+fills and measures.
 """
 function land_component!(visited, h, seed)
     Nx, Ny = size(h)
@@ -1326,10 +1293,7 @@ arms are each a handful of cells wide: the same loop geometry, drawn by the land
 water. Nothing about the flow such an island obstructs is resolved by one cell of it, so keeping it
 buys no fidelity.
 
-On `oslofjorden` the domain's velocity maximum — 2.67 m s⁻¹, near uniform over the whole water
-column — sat on the circulation around a three-cell, one-cell-wide island at i = 83, j = 104-106.
-Of that bathymetry's 85 land components, 46 are interior clusters of 2 to 6 cells, 153 cells in
-all. Neither `fill_shallow_spikes` nor `limit_bottom_slope` can see them, for the same reason
+Neither `fill_shallow_spikes` nor `limit_bottom_slope` can see such islands, for the same reason
 neither sees a narrow passage: both bound depth *contrast*, and the defect is geometry.
 
 `fill_isolated_land_cells` is the `max_cells = 1` case of this and runs on every source; this
@@ -1402,8 +1366,7 @@ domain_step(domain, N) = (domain[2] - domain[1]) / N
 The `Nz + 1` interior vertical face coordinates of `grid`, bottom to top.
 
 Uses `znodes` rather than slicing `grid.z.cᵃᵃᶠ` by hand: that array is an `OffsetArray` whose
-indices already account for the halo, so offsetting the start by `grid.Hz` skipped the
-deepest face and appended one above the surface.
+indices already account for the halo.
 """
 vertical_faces(grid) = collect(znodes(grid, Face()))
 
@@ -1422,14 +1385,9 @@ end
 # config's `longitude`, `latitude` and `size`.
 
 # Linear interpolation on the Delaunay triangulation of the soundings, falling back to the nearest
-# sounding outside it. Shared by every source that grids a point cloud. A cell takes a weighted mean of the three soundings around it, so a basin
-# keeps the depth of its deepest sounding wherever a cell centre lies near it. The `invdistnn` this
-# replaced, with `smoothing=0.2` given in the degrees of EPSG:4326 — tens of kilometres against
-# soundings tens of metres apart — weighted its 16 nearest soundings almost equally, which is a
-# plain mean: on `oslofjorden_validation` it took 40 m off Bunnefjorden (154 m deepest sounding
-# within 2 km of Ep1, 114 m gridded) and 35 m off the Drøbak Sound, and the linear version keeps
-# both within 2 m. It also runs in about a minute at `raw_resolution_factor = 2`, where the old one
-# took three hours.
+# sounding outside it. Shared by every source that grids a point cloud. A cell takes a weighted mean
+# of the three soundings around it, so a basin keeps the depth of its deepest sounding wherever a
+# cell centre lies near it, where a distance-weighted mean over many soundings would flatten it.
 const BATHYMETRY_GRIDDING_ALGORITHM = "linear:radius=-1:nodata=0"
 
 """

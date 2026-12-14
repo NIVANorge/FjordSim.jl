@@ -319,8 +319,8 @@ Correct the southern edge's salinity in the prepared boundary file at `path` to 
 
 At each hour the ratio is each ship's `daily_ratio`, linear in time between the days' noons and
 along the edge between the ships' crossings, held beyond the outermost ones. It scales the salinity
-in full at the surface, tapering linearly to no change at `config.taper_depth`: a ratio, as fresh
-water the source lacks, since subtracting the difference took the source's fresh pulses below zero.
+in full at the surface, tapering linearly to no change at `config.taper_depth`. It is a ratio
+rather than a difference, which would take the source's fresh pulses below zero.
 Dry nodes, all missing in the file, stay missing. A file this has already corrected is refused
 rather than corrected twice.
 """
@@ -500,9 +500,9 @@ within a cell of its position. A station in `config.deep_only` replaces only the
 columns and has no fringe. Other columns keep `config.source`'s values. A file this has already
 corrected is refused.
 
-Whole columns, because Norkyst's water above the sills is 2-3 g/kg saltier than the casts and lay up
-to 6.5 kg/m³ denser than the cast water below it. The fringe, because the coastal columns otherwise
-kept Norkyst's surface water, 6.9 g/kg (median) saltier than the corrected columns beside them.
+Whole columns, because Norkyst's water above the sills is saltier than the casts and can be denser
+than the cast water below it. The fringe, because the coastal columns otherwise keep Norkyst's
+saltier surface water beside the corrected columns.
 """
 function correct_basin_water!(path, edges, config::CastCorrectedInitialState, date; fringe_cells = 8)
     isempty(something(edges, Symbol[])) && error("Telling trapped water from open needs an open edge.")

@@ -184,7 +184,7 @@ end
             # The tracer top conditions must carry a freshwater exchange NumericalEarth can read back
             # out of them: `net_fluxes` pulls the volume flux and its heat content straight from the
             # boundary condition, so a bare FluxBoundaryCondition raises a MethodError as soon as the
-            # coupled model assembles fluxes — which nothing else here would catch.
+            # coupled model assembles fluxes.
             extract_freshwater_flux = NumericalEarth.Oceans.extract_freshwater_flux
             for name in (:T, :S)
                 condition = getproperty(boundary_conditions, name).top.condition
@@ -207,9 +207,9 @@ end
             )
             boundaries = FjordSim.BoundaryData.boundary_series(boundaries_config, grid, DateTime(2020, 1, 1))
 
-            # Every part of the state gets its own condition. The predecessor of this config put a
-            # closed wall on the normal velocity and opened only the tracers, so the barotropic `V`
-            # is the row that says the boundary is genuinely open.
+            # Every part of the state gets its own condition. The barotropic `V` is the row that says
+            # the boundary is genuinely open, rather than a wall on the normal velocity with only the
+            # tracers opened.
             sides = boundary_condition_sides(
                 OpenLateralBoundaryFromData(inflow_timescale = 1day, outflow_timescale = 360days),
                 grid, NamedTuple(), boundaries_config, (:T, :S), boundaries,
@@ -402,8 +402,7 @@ end
             # asked for the continuous one it stores the bare function and calls it as
             # `ν(λ, φ, z, t)`, so a parameterized method never matches — and inside a GPU kernel that
             # `MethodError` surfaces as an `InvalidIRError` pointing at an unrelated frame. Going
-            # through `νᶜᶜᶜ` here is what makes that a test failure instead of a compile failure an
-            # hour into a run.
+            # through `νᶜᶜᶜ` here makes that a test failure instead of a GPU compile failure.
             built = model_closure(sponge, grid, boundaries_config, nothing)
             νᶜᶜᶜ = Oceananigans.TurbulenceClosures.νᶜᶜᶜ
             κᶜᶜᶜ = Oceananigans.TurbulenceClosures.κᶜᶜᶜ
@@ -669,8 +668,8 @@ end
             forcing = forcing_from_file(forcing_config; grid, tracers = (:T, :S))
             boundaries = FjordSim.BoundaryData.boundary_series(boundaries_config, grid, DateTime(2020, 1, 1))
 
-            # The surface and the bottom are separate pieces now, so each must contribute its own
-            # half and nothing else — that separability is the whole point of the split.
+            # The surface and the bottom are separate pieces, so each must contribute its own half
+            # and nothing else.
             surface = boundary_condition_sides(
                 AirSeaFluxes(), grid, forcing, boundaries_config, (:T, :S),
             )
@@ -692,8 +691,7 @@ end
             @test keys(both.T) == (:top,)
 
             # The open edge merges four groups into one contribution — normal velocity, tangential
-            # velocity, barotropic transport and every tracer. That merge is what left
-            # `build_simulation`, and nothing but a full model build would otherwise exercise it.
+            # velocity, barotropic transport and every tracer.
             open = boundary_condition_sides(
                 OpenLateralBoundaryFromData(inflow_timescale = 1day, outflow_timescale = 360days),
                 grid, forcing, boundaries_config, (:T, :S), boundaries,
@@ -794,8 +792,7 @@ end
     end
 
     @testset "save_fts" begin
-        # `save_fts` takes the on-disk locations from the in-memory series it is handed; it used to
-        # name three undefined variables, so every call was an UndefVarError.
+        # `save_fts` takes the on-disk locations from the in-memory series it is handed.
         mktempdir() do tmp
             grid = RectilinearGrid(CPU(); size = (2, 2, 2), x = (0, 1), y = (0, 1), z = (0, 1))
             times = [0.0, 3600.0]
@@ -976,8 +973,7 @@ end
     end
 
     @testset "data and results roots" begin
-        # Unset, the helpers reproduce the `~/FjordSim_data/<fjord>/` layout every setup spelled
-        # with `homedir()` before, so relocating is opt-in and the default is unchanged.
+        # Unset, the helpers give the `~/FjordSim_data/<fjord>/` layout, so relocating is opt-in.
         withenv("FJORDSIM_DATA_ROOT" => nothing, "FJORDSIM_RESULTS_ROOT" => nothing) do
             @test fjord_data_root("oslofjorden") ==
                   joinpath(homedir(), "FjordSim_data", "oslofjorden")
@@ -1498,9 +1494,8 @@ end
             @test ds["lon"][:] == [10.5, 11.5]
             @test ds["lat"][:] == [59.5, 60.5, 61.5]
             @test ds["h"][:, :] == Float32[-15.0 -16.0 -17.0; -18.0 -19.0 -20.0]
-            # z_faces must survive the write unchanged: `vertical_faces` previously offset its
-            # slice of the OffsetArray `grid.z.cᵃᵃᶠ` by the halo, dropping the deepest face and
-            # appending one above the surface.
+            # z_faces must survive the write unchanged: no deepest face dropped, none added above the
+            # surface.
             @test ds["z_faces"][:] == z_faces
             close(ds)
 
@@ -1509,7 +1504,7 @@ end
             @test collect(Oceananigans.Grids.znodes(reloaded.underlying_grid, Face())) == z_faces
 
             @test FjordSim.Bathymetry.vertical_faces(grid) == z_faces
-            # Independent of the halo size, which is what the old indexing got wrong.
+            # Independent of the halo size.
             for halo_size in (1, 2, 3)
                 deep_faces = [-450.0, -200.0, -50.0, 0.0]
                 deep_grid = LatitudeLongitudeGrid(
@@ -1581,15 +1576,14 @@ end
         @test count(wet_component(channel, (1, 1), (0, 0))) == 5
         @test count(wet_component(channel, (1, 1), (1, 3))) == 2
 
-        # A basin split by a peninsula along j = 4, cut through at (4, 4) by a one-cell canal — the
-        # geometry of the real Oslofjord defect. The canal closes a loop, since the water either side
-        # of it is joined around both ends of the peninsula, so it goes.
+        # A basin split by a peninsula along j = 4, cut through at (4, 4) by a one-cell canal. The
+        # canal closes a loop, since the water either side of it is joined around both ends of the
+        # peninsula, so it goes.
         #
         # Two details of the fixture are load-bearing. The water is at least two cells thick
         # everywhere else, because in a one-cell-wide ring *every* cell is a one-cell-wide passage.
         # And the peninsula is two cells thick, because `fill_isolated_land_cells` would flood a
-        # one-cell-thick one before this stage ever saw it — which is plausibly where the real canals
-        # came from.
+        # one-cell-thick one before this stage ever saw it.
         loop = [
             -9.0 -9.0 -9.0 -9.0 -9.0 -9.0 -9.0
             -9.0 -9.0 -9.0  0.0 -9.0 -9.0 -9.0
@@ -1647,9 +1641,9 @@ end
 
         fill_small_islands = FjordSim.Bathymetry.fill_small_islands
 
-        # The dual of the canal: a three-cell, one-cell-wide *island* in mid-channel, the geometry
-        # that carried the Oslofjord domain velocity maximum. Flow splits around it and closes a loop
-        # just as a one-cell passage does, and one cell resolves nothing about that flow.
+        # The dual of the canal: a three-cell, one-cell-wide *island* in mid-channel. Flow splits
+        # around it and closes a loop just as a one-cell passage does, and one cell resolves nothing
+        # about that flow.
         # `fill_isolated_land_cells` cannot take it — every cell of it has a land neighbour, so none
         # has the four wet ones that stage needs.
         island = [
@@ -1711,7 +1705,7 @@ end
         # layer; it pushes the bottom *down* until the cell is that thick, so a sounding just below a
         # face gives a cell whose floor is somewhere the sounding never was, holding a fraction of the
         # water its neighbours hold. This stage moves the bottom up to the face instead, ending the
-        # column a layer higher. These faces are the 25 m layer that produced the Oslofjord runaway.
+        # column a layer higher.
         faces = [-100.0, -75.0, -50.0, -25.0, -10.0, 0.0]
         soundings = [-51.31 -54.49 -57.72 -44.05]
         snapped = snap_partial_bottom_cells(soundings, faces; minimum_cell_fraction = 0.2)
@@ -2205,8 +2199,7 @@ end
     @testset "sounding gridding" begin
         # A basin sampled by one deep sounding inside a ring of shallow ones, the shape a chart's
         # selected soundings give a fjord basin. The cell holding the deep sounding has to keep its
-        # depth: a mean over the nearest soundings, which is what the inverse-distance gridding
-        # amounted to, would give it far less.
+        # depth: a mean over the nearest soundings would give it far less.
         ring = [(10.0 + 0.04cos(θ), 59.0 + 0.02sin(θ)) for θ in range(0, 2π; length = 13)[1:12]]
         points = [(10.0, 59.0), ring...]
         depths = [-150.0; fill(-20.0, 12)]
@@ -2422,7 +2415,7 @@ end
             # The mask must agree with what the model treats as wet, which for PartialCellBottom is
             # decided by minimum_fractional_cell_height (0.2), not by a cell-centre test. Column 2's
             # deep cell keeps 7 m of its 10 m, so it is wet even though its centre (-15) is below the
-            # bottom height (-13) — the old hand-rolled mask marked it land.
+            # bottom height (-13).
             tracer = water_mask(grid, Center, Center, :south)
             @test size(tracer) == (4, 2, 2)
             @test !tracer[1, 1, 1]      # land column, both levels
@@ -2432,7 +2425,7 @@ end
             @test tracer[4, 1, 1]
 
             # A velocity face is land when either tracer cell it separates is land, matching
-            # Oceananigans: a face against land is a wall. The old mask called it wet.
+            # Oceananigans: a face against land is a wall.
             u = water_mask(grid, Face, Center, :south)
             @test size(u) == (5, 2, 2)
             @test !u[2, 1, 1]     # between land column 1 and wet column 2 -> wall
@@ -2546,8 +2539,8 @@ end
 
         # The source mask is filled before interpolation, because `interpolate` would otherwise
         # propagate NaN out of every stencil touching land. A masked cell takes its nearest valid
-        # neighbour; a level with no data at all inherits the deepest level that has some, which is
-        # what the old vertical clamping achieved. Nothing may stay NaN — `interpolate` has no
+        # neighbour; a level with no data at all inherits the deepest level that has some. Nothing
+        # may stay NaN — `interpolate` has no
         # NaN-awareness, and NumericalEarth's inpaint_mask! would have turned such a level into zeros.
         slab = Float32[
             1.0 2.0
@@ -2594,9 +2587,8 @@ end
         @test output[5, 1, 1] == 305.0f0 && output[6, 1, 1] == 306.0f0  # covered cells untouched
         @test output[3, 1, 3] == 103.0f0             # the sill's surface, covered, untouched
 
-        # `prepare_forcing` writes zero lambdas everywhere: the interior relaxation band it used to
-        # carry along the open edge is gone, because the boundary itself now nudges towards hourly
-        # exterior data and a band relaxing the same variables a few cells in would fight it.
+        # `prepare_forcing` writes zero lambdas everywhere: the open boundary itself nudges towards
+        # hourly exterior data, and an interior band relaxing the same variables would fight it.
 
         # Every cell resolves to the nearest valid source cell, so a fjord arm NorKyst treats as
         # land still receives data. Valid cells resolve to themselves.
@@ -2630,8 +2622,8 @@ end
         @test [step.date for step in contiguous] == [record.date for record in records[1:2]]
         @test all(iszero(step.weight) for step in contiguous)
 
-        # A gap longer than max_gap is still filled, but warned about separately: MET's archive is
-        # missing whole weeks in 2017 and 2018, and papering over those silently would mislead.
+        # A gap longer than max_gap is still filled, but warned about separately: an archive can miss
+        # whole weeks, and papering over those silently would mislead.
         long_gap = [records[1], SourceRecord(DateTime(2020, 1, 20, 12), "c.nc", 3)]
         @test_logs (:warn,) (:warn,) daily_time_steps(long_gap; max_gap = 6)
         @test_logs (:warn,) daily_time_steps(long_gap; max_gap = 30)  # only the summary warning
@@ -2873,8 +2865,8 @@ end
             @test records[Date(2020, 1, 1)] == 4.5
 
             # A series that exists but holds nothing in the requested window comes back as a
-            # perfectly successful HTTP 200 carrying zero observations — Sarpsfoss answers exactly
-            # that for 2020 — so a status code cannot detect it and `fetch_rivers` counts instead.
+            # perfectly successful HTTP 200 carrying zero observations, so a status code cannot detect
+            # it and `fetch_rivers` counts instead.
             empty_response = """
             {"apiVersion":"1.0","itemCount":1,
              "data":[{"stationId":"2.31.0","parameter":1003,"unit":"°C",
@@ -3199,8 +3191,8 @@ end
         @test Rivers.nve_grown_domain(domain, 0.25) == (9.75, 58.75, 11.25, 60.25)
 
         mktempdir() do tmp
-            # With no `minimum_discharge` nothing is discovered and nothing is read — which is what
-            # keeps a config that states its own outlets working exactly as it did.
+            # With no `minimum_discharge` nothing is discovered and nothing is read, so a config that
+            # states its own outlets is unaffected.
             stated = NVERiversConfig(
                 data_root = tmp,
                 outlets = [NVERiver(id = 7, name = "Manual", longitude = 10.5, latitude = 59.5)],
@@ -3263,10 +3255,9 @@ end
         end
 
         mktempdir() do tmp
-            # Two rivers of exactly equal size, which is not a contrived case — Borreelva and
-            # Selvikelva are both 0.67 m³/s on the Oslofjord domain. `terminals` is a `Dict`, so
-            # discharge alone would let them swap ids between runs, and an id is what a log line, a
-            # plot legend and `nve_outlet` all identify a river by.
+            # Two rivers of exactly equal size, which real catchments can be. `terminals` is a `Dict`,
+            # so discharge alone would let them swap ids between runs, and an id is what a log line,
+            # a plot legend and `nve_outlet` all identify a river by.
             tied_segments = [
                 segment((10.1, 59.1), (10.2, 59.2), "010.Z", "010.B", 4),
                 segment((10.3, 59.1), (10.4, 59.2), "020.Z", "020.A", 4),
@@ -3748,8 +3739,8 @@ end
             )
             @test_throws "non-finite T" place_rivers(grid, ambient; coverage)
 
-            # A river file written before rivers were a volume source carries no inflow, and is
-            # refused with the step that rewrites it rather than read as no rivers at all.
+            # A river file with no inflow variable is refused with the step that rewrites it rather
+            # than read as no rivers at all.
             stale = StubRivers(tmp, "stale.nc", [location], [10.0 10.0], Dict{String,Matrix{Float32}}())
             NCDataset(river_forcing_path(stale), "c") do ds
                 FjordSim.Regridding.define_forcing_dimensions!(ds, grid, [start, start + Day(1)])
@@ -3975,7 +3966,7 @@ end
         @test !any(boundary_mask_slice(Val(:north), marked, false))    # the high end
 
         # The download covers the full extent along the edge and only a margin across it — a thin
-        # band, because an hourly whole-domain download is more than twenty times the interior one.
+        # band, because an hourly whole-domain download is far larger than a thin one.
         grid = LatitudeLongitudeGrid(
             CPU(); size = (2, 2, 1), halo = (1, 1, 1),
             longitude = (10.0, 11.0), latitude = (59.0, 60.0), z = (-10.0, 0.0),
@@ -4300,8 +4291,8 @@ end
         )
 
         # NORA3 stores its projected axes as Float32, so a 3000 m axis read back is regular only to
-        # Float32 rounding — on Lista's y range one step is 2999.992 m. That is accepted; a step that
-        # is genuinely off is not.
+        # Float32 rounding (a step of 2999.992 m). That is accepted; a step that is genuinely off is
+        # not.
         validate_regular_axis = atmospheres.validate_regular_axis
         stored = Float64.(Float32.(100523.0234375 .+ 3000 .* (0:38)))
         @test !all(isapprox(stored[2] - stored[1]), diff(stored))
@@ -4654,7 +4645,7 @@ end
 
             # A sub-range must read the records it is timestamped for. `time_indices` counts slots of
             # the series, which coincide with records of the file only when the series spans it, so
-            # reading the file by slot shifted the whole atmosphere by the selection's offset.
+            # reading the file by slot would shift the whole atmosphere by the selection's offset.
             offset = 4
             shifted = nora3.NORA3FieldTimeSeries(
                 :temperature,
@@ -4804,7 +4795,7 @@ end
         end
         @test_throws UndefKeywordError RunConfig()
 
-        # The same rule holds one level down, and that is where it now matters most: the model config
+        # The same rule holds one level down, and that is where it matters most: the model config
         # is where the scientific choices live, so a default there would be one fjord's physics
         # silently applied to another's.
         model_fields = test_model_fields()
@@ -4902,8 +4893,8 @@ end
         @test isnothing(model_biogeochemistry(nothing, free_surface_grid))
 
         # `run_tag` is the wall-clock launch instant, so every invocation names its own files, and moving
-        # `start_date` — which used to be the tag — leaves it alone. It is constant for the life of the
-        # process, since `results_path`, `log_path` and the checkpointer all have to agree.
+        # `start_date` leaves it alone. It is constant for the life of the process, since
+        # `results_path`, `log_path` and the checkpointer all have to agree.
         @test occursin(r"^\d{8}T\d{6}$", run_tag(config))
         @test run_tag(config) == FjordSim.Simulations.LAUNCH_TAG[]
         @test run_tag(test_run_config(start_date = DateTime(1999, 12, 31))) ==
@@ -5067,9 +5058,9 @@ end
                 defDim(ds, "time", length(dates))
                 defVar(ds, "time", dates, ("time",))
             end
-            # A hook on the forcing config now, the mirror of `atmosphere_date_range`, rather
-            # than a bare read of a path dispatched on nothing — so a source whose prepared files
-            # are not this NetCDF layout is not validated by a reader it does not use.
+            # A hook on the forcing config, the mirror of `atmosphere_date_range`, rather than a bare
+            # read of a path dispatched on nothing — so a source whose prepared files are not this
+            # NetCDF layout is not validated by a reader it does not use.
             forcing_config = test_forcing_config(data_root = tmp)
             @test forcing_date_range(forcing_config, filepath) == (first(dates), last(dates))
             @test isnothing(forcing_date_range(nothing, filepath))
@@ -5146,8 +5137,8 @@ end
 
         # NumericalEarth's own `reset_clock!(::EarthSystemModel)` cannot be used: its per-component
         # fallback is `reset!(getproperty(component, :clock))` and `components` includes `sea_ice`, so a
-        # `FreezingLimitedOceanTemperature` — a liquidus and nothing else — makes it throw. This is the
-        # regression test for that, and the reason `rewind_clock!` dispatches on having a clock at all.
+        # `FreezingLimitedOceanTemperature` — a liquidus and nothing else — makes it throw. That is
+        # why `rewind_clock!` dispatches on having a clock at all.
         @test_throws Exception Oceananigans.Simulations.reset_clock!(FreezingLimitedOceanTemperature())
         @test isnothing(rewind_clock!(FreezingLimitedOceanTemperature()))
         @test isnothing(rewind_clock!(nothing))
@@ -5346,8 +5337,7 @@ end
         @test initial_conditions_date(FromForcing(DateTime(2020, 6, 1)), DateTime(2020, 1, 1, 12)) ==
               DateTime(2020, 6, 1)
 
-        # A literal NamedTuple is already what `set!` wants, so it passes through by identity — the
-        # behaviour every setup had before the other two shapes existed.
+        # A literal NamedTuple is already what `set!` wants, so it passes through by identity.
         constants = (T = 5.0, S = 33.0)
         @test resolve_initial_conditions(constants, nothing, nothing, (:T, :S)) === constants
         @test FromForcing() isa FjordSim.Configs.AbstractInitialConditionsConfig
@@ -5590,8 +5580,8 @@ end
             @test resume_loop(resuming()) == 3
 
             # Checkpoints carry no run tag, so they are resumed whichever launch wrote them and whatever
-            # `start_date` it ran — there is one resumable run per results directory. That is what keeps
-            # `pickup` working now that the snapshots are named per launch.
+            # `start_date` it ran — there is one resumable run per results directory. Snapshots are named
+            # per launch but checkpoints are not, so `pickup` still finds them.
             with_run_tag() do
                 @test resume_loop(resuming(start_date = DateTime(2021, 5, 6, 7))) == 3
             end
@@ -5603,7 +5593,7 @@ end
 
             # `pickup` with no checkpointing writer is a config contradicting itself — nothing this
             # run writes could ever be resumed from — so it is rejected rather than left to fail
-            # inside `run!`. Only expressible now that checkpointing is a writer, not a threshold.
+            # inside `run!`.
             @test_throws ArgumentError resume_loop(
                 resuming(writers = (test_snapshot_writer(),)),
             )
@@ -5681,17 +5671,14 @@ end
             S_top = ocean_model.tracers.S.boundary_conditions.top
             @test NumericalEarth.Oceans.extract_freshwater_flux(S_top.condition) isa AbstractField
 
-            # The progress callback is attached under the name its config names, rather than the
-            # fixed `:progress` key `build_simulation` used to hardcode along with the function and
-            # the schedule type.
+            # The progress callback is attached under the name its config names.
             @test haskey(simulation.callbacks, :progress)
 
             # `extra_kwargs` reaches the constructor it names.
             @test simulation.model.ocean.verbose == false
 
             # The open boundary landed on the velocity normal to the boundary config's open edge, and
-            # it radiates rather than being a wall — the whole point of the change, and something
-            # only a real model build can show.
+            # it radiates rather than being a wall — something only a real model build can show.
             edge = only(open_edges(config.boundary_data_config))
             normal_velocity = edge in (:south, :north) ? :v : :u
             edge_bc = getproperty(
@@ -5808,8 +5795,8 @@ end
 
             # Building into a `results_root` that does not exist yet creates it. Nothing else would:
             # `NetCDFWriter` creates only the `dir` keyword it is not given, and a setup naming no
-            # `CheckpointWriter` has nothing else that mkpaths. The old model-assembly function
-            # did it; `coupled_model` is about assembling a model, so `build_simulation` does.
+            # `CheckpointWriter` has nothing else that mkpaths. `build_simulation` does it, since
+            # `coupled_model` only assembles a model.
             fresh_root = joinpath(tmp, "not_created_yet", "nested")
             @test !isdir(fresh_root)
             @test build_simulation(fjord(results_root = fresh_root)) isa Simulation
@@ -5834,15 +5821,13 @@ end
     end
 
     @testset "build simulation open all round, no forcing" begin
-        # A coupled model on a domain open on all four sides, which is what an open-ocean region needs
-        # and what a single `open_edge` Symbol made impossible. Only a real build shows it: the four
+        # A coupled model on a domain open on all four sides, which is what an open-ocean region
+        # needs. Only a real build shows it: the four
         # edges' conditions have to merge without colliding, `HydrostaticFreeSurfaceModel` has to
         # regularize a `u` carrying a normal condition on two sides and a tangential one on the other
         # two, and Oceananigans has to pair its Chapman condition onto all four.
         #
-        # With no interior forcing at all, but a data-driven open boundary — the combination that was
-        # impossible while the boundary dataset and the open edge both hung off the forcing config.
-        # `examples/oslofjorden/oslofjorden_npzd.jl` is the real-world shape of this.
+        # With no interior forcing at all, but a data-driven open boundary.
         mktempdir() do tmp
             Nx, Ny, Nz = 16, 16, 8
             edges = (:south, :north, :west, :east)
@@ -7014,8 +6999,8 @@ end
         φv = φnodes(grid, Face())
         @test all(column(u, 4, 2) .≈ (λu[4] + λu[5]) / 2)
         @test all(column(v, 4, 2) .≈ (φv[2] + φv[3]) / 2)
-        # Beside the coast the closed west face holds zero, which used to be the whole sample; the
-        # centre value keeps the open east face's half.
+        # Beside the coast the closed west face holds zero; the centre value keeps the open east
+        # face's half.
         @test all(interior(u, 3, 2, :) .== 0)
         @test all(column(u, 3, 2) .≈ λu[4] / 2)
     end

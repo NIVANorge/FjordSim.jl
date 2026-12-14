@@ -1,7 +1,6 @@
 # Kartverket's tide gauges: observed water level, the one source that is public and needs no key.
 
-# Kartverket's own tide API. `api.sehavniva.no`, which both METreports and much of the literature
-# cite, no longer resolves; this is the endpoint serving the same data today.
+# Kartverket's tide API (the older `api.sehavniva.no` host no longer resolves).
 const KARTVERKET_TIDE_URL = "https://vannstand.kartverket.no/tideapi.php"
 
 """
@@ -14,8 +13,8 @@ The one source in this module that is public and needs no credential, serving qu
 data at up to 10-minute sampling.
 
 `reference = "msl"` puts the record on mean sea level, which is what the model's free surface `η` is
-about. Kartverket's own default is chart datum, which lies well below it — roughly 70 cm in the
-Oslofjord — and a comparison made against it would report that offset as a model bias.
+about. Kartverket's own default is chart datum, which lies well below it, and a comparison made
+against it would report that offset as a model bias.
 
 Downloads are cached one month per file under `observations_directory(config)`, so an interrupted
 fetch resumes and re-running the analysis costs nothing — the same policy the NVE river client uses.
@@ -141,9 +140,8 @@ end
 `(time, value)` pairs from a Kartverket `locationdata` response.
 
 By regex rather than an XML parser: the response is a flat list of `<waterlevel .../>` elements with
-no nesting, no namespaces and no character data, and adding an XML dependency to read it would be
-the larger change. A malformed or error response simply matches nothing and yields an empty list,
-which the caller reads as a missing month.
+no nesting, namespaces or character data. A malformed or error response simply matches nothing and
+yields an empty list, which the caller reads as a missing month.
 """
 function parse_kartverket(xml::AbstractString)
     records = Tuple{DateTime,Float64}[]

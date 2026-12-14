@@ -112,17 +112,14 @@ on_architecture(to, forcing::ForcingFromFile) = ForcingFromFile(
     forcing_term_x_flux(λ, flux, i, j, k, grid, args...)
 
 Convert a face-crossing flux density `flux` (units `[C]·length/time`, e.g. a tracer flux in
-`units(C)·m/s`) entering cell `(i, j, k)` through its x-face into a volumetric tendency for
-whatever field the caller applies it to, mirroring one face-term of Oceananigans' own divergence
-operator `∇·f = (1/V)[δx(Ax·fx) + ...]` — but one-sided (a source, not a two-face divergence).
+`units(C)·m/s`) entering cell `(i, j, k)` through its x-face into a volumetric tendency, mirroring
+one face-term of Oceananigans' own divergence operator `∇·f = (1/V)[δx(Ax·fx) + ...]` — but
+one-sided (a source, not a two-face divergence).
 
-Only dimensionally valid for a tracer-like field: a velocity tendency needs acceleration units,
-which nothing here supplies. `ForcingFromFile` is generic in `field_name`, so this is reachable for
-any field whose `λ` happens to fall in `λ > 1` — it is the caller's responsibility to only route a
-field here when `flux` really is a flux density for that field. There is currently no producer of
-this `λ` regime at all — `prepared_variable` writes zeros, and the rivers enter through a file of
-their own (`river_forcing`) — so this function is unreachable in practice; it is kept, named
-honestly, for the day a producer of `λ > 1` exists.
+Only dimensionally valid for a tracer-like field: a velocity tendency needs acceleration units.
+`ForcingFromFile` is generic in `field_name`, so the caller must only route a field here when `flux`
+really is a flux density for that field. `prepared_variable` writes `λ` as zeros, so this regime is
+currently unreachable.
 """
 function forcing_term_x_flux(λ, flux, i, j, k, grid, args...)
     return flux * Ax(i, j, k, grid, Center(), Center(), Center()) / volume(i, j, k, grid, Center(), Center(), Center())
@@ -315,14 +312,11 @@ forcing_from_file(config::AbstractForcingConfig; grid, tracers, reference_date =
     simulation_forcing(config::AbstractForcingConfig, grid, filepath, tracers, reference_date)
 
 The forcing term object `coupled_model` consumes, read from `filepath` — the file
-`build_simulation` resolved via `simulation_forcing_path`, so this hook takes the path instead of
-resolving it. The rivers are not in it: `build_simulation` adds them from their own file through
-`river_forcing`.
+`build_simulation` resolved via `simulation_forcing_path`. The rivers are not in it:
+`build_simulation` adds them from their own file through `river_forcing`.
 
-A dispatched hook rather than a hardcoded `forcing_from_file` call, so a forcing source whose
-prepared files are not the FjordSim NetCDF layout `forcing_from_file` reads could supply a
-completely different reader. Every built-in source shares this one default, since that layout is a
-contract fixed by the read side, not a per-source detail — see `AbstractForcingConfig`.
+A source whose prepared files are not the FjordSim NetCDF layout `forcing_from_file` reads can supply
+a different reader. Every built-in source shares this default — see `AbstractForcingConfig`.
 """
 simulation_forcing(config::AbstractForcingConfig, grid, filepath, tracers, reference_date) =
     forcing_from_file(; grid, filepath, tracers, reference_date)
@@ -330,9 +324,8 @@ simulation_forcing(config::AbstractForcingConfig, grid, filepath, tracers, refer
 """
     simulation_forcing(::Nothing, grid, filepath, tracers, reference_date)
 
-No forcing term at all, for a setup whose `forcing_config` is `nothing`: `coupled_model`
-still receives a splattable `forcing` keyword, just an empty one, which is exactly
-`HydrostaticFreeSurfaceModel`'s own default.
+No forcing term at all, for a setup whose `forcing_config` is `nothing`: an empty `forcing`
+keyword, `HydrostaticFreeSurfaceModel`'s own default.
 """
 simulation_forcing(::Nothing, grid, filepath, tracers, reference_date) = NamedTuple()
 
@@ -343,14 +336,12 @@ First and last date the prepared forcing file at `filepath` covers, as a `(first
 `nothing` for a source that cannot report its dates.
 
 What `FjordSim.Simulations.validate_time_coverage` checks the run's window against. Both readers use
-`Cyclical()` time indexing, which wraps rather than failing outside its data, so this is what keeps
-a run that outlasts its forcing from quietly replaying the beginning.
+`Cyclical()` time indexing, which wraps rather than failing outside its data, so this keeps a run
+that outlasts its forcing from quietly replaying the beginning.
 
-The supertype default reads `ds["time"]` from the prepared NetCDF, which is the layout every
-built-in source writes. A source that overrode `simulation_forcing` to read something else overrides
-this too — otherwise its coverage would be validated by a reader it does not use. The exact mirror of
-`atmosphere_date_range`, which the forcing side previously had no counterpart to: this was a bare
-`forcing_date_range(filepath)` in `Simulations`, dispatched on nothing at all.
+The supertype default reads `ds["time"]` from the prepared NetCDF, the layout every built-in source
+writes. A source that overrides `simulation_forcing` to read something else overrides this too.
+Mirrors `atmosphere_date_range`.
 """
 forcing_date_range(config::AbstractForcingConfig, filepath) = NCDataset(filepath) do ds
     dates = ds["time"][:]
@@ -379,8 +370,8 @@ Regridding.interpolation_architecture(config::AbstractForcingConfig) =
     forcing_time_steps(config)
 
 Every downloaded source time record of `config`'s own period (`coverage_window`), as
-`SourceRecord`s sorted by date with duplicates dropped. `prepare_forcing` completes them to a gap-free daily axis with
-`daily_time_steps`.
+`SourceRecord`s sorted by date with duplicates dropped. `prepare_forcing` completes them to a
+gap-free daily axis with `daily_time_steps`.
 
 A new forcing dataset implements this on its `AbstractForcingConfig` subtype; see
 `forcing_time_steps(config::NorKystConfig)` in `src/Forcing/norkyst.jl`.
@@ -422,9 +413,8 @@ download_forcing(config::AbstractFjordConfig) =
 """
     fetch_forcing(target_grid, forcing_config)
 
-The hook a forcing dataset that downloads implements. Takes the grid rather than the grid config
-because a dataset needs the domain bounds, which `x_domain`/`y_domain` provide for any
-`AbstractGridConfig`. A `nothing` forcing config fetches nothing.
+The hook a forcing dataset that downloads implements. Takes the grid because a dataset needs the
+domain bounds, which `x_domain`/`y_domain` provide. A `nothing` forcing config fetches nothing.
 """
 fetch_forcing(target_grid, ::Nothing) = nothing
 
@@ -450,14 +440,12 @@ neighbours.
 `interpolation_architecture`, and is independent of `target_grid`, which must stay on the CPU:
 building the masks walks `peripheral_node` cell by cell, which needs scalar access to the
 bathymetry. Only the target nodes, mask and output buffer are moved to the interpolation device,
-and only the finished slab comes back for each write, so a GPU run keeps the same streaming
-memory profile.
+and only the finished slab comes back for each write.
 
-Relaxation lambdas are written as **zero everywhere**. The interior sponge band this file used to
-carry along the open edge is gone: the open lateral boundary now nudges towards hourly exterior data at
-the boundary itself (`NormalRadiation`, `GravityWaveRadiation`), and a band relaxing the same
-variables a few cells inside would fight it. So the `*_lambda` variables exist only for
-`forcing_from_file`'s own contract, and the prepared values are otherwise read only as initial
+Relaxation lambdas are written as **zero everywhere**: the open lateral boundary nudges towards
+hourly exterior data at the boundary itself (`NormalRadiation`, `GravityWaveRadiation`), and an
+interior band relaxing the same variables would fight it. The `*_lambda` variables exist only for
+`forcing_from_file`'s contract, and the prepared values are otherwise read only as initial
 conditions (`FromForcing`).
 
 # Why the interpolation is not `NumericalEarth`'s
@@ -479,10 +467,10 @@ any run: its time axis is padded to reach both ends by replicating the nearest s
 
 # The open edges
 `edges` are the lateral boundaries the domain is open on, from the setup's open-boundary data config,
-or `nothing` for a setup that names none and is therefore closed all round. They reach `water_mask`,
-which unmasks each of those edges' velocity face rows so the prepared values are not dropped exactly
-where an open boundary reads them. A keyword rather than a field of `config`, because which edges are
-open is a property of the domain and its boundary data, not of the forcing dataset.
+or `nothing` for a closed domain. They reach `water_mask`, which unmasks each of those edges'
+velocity face rows so the prepared values are not dropped where an open boundary reads them. A
+keyword rather than a field of `config`, because open edges are a property of the domain and its
+boundary data, not of the forcing dataset.
 
 # Returns
 A named tuple with `output_file`, `times` and `variables` (the written variable names).
@@ -519,8 +507,7 @@ regrid_forcing(target_grid, ::Nothing; edges = nothing) = nothing
     prepare_forcing(config)
 
 Regrid the forcing a setup names onto its simulation grid, and write the diagnostic plot. Returns
-`nothing` for a `nothing` forcing config. Only picks out the four components this step reads and
-hands them to `regrid_forcing`.
+`nothing` for a `nothing` forcing config.
 
 # Returns
 The `regrid_forcing(target_grid, config)` named tuple with `plot_file` added.
@@ -535,16 +522,14 @@ prepare_forcing(config::AbstractFjordConfig) = regrid_forcing(
 """
     regrid_forcing(grid_config, bathymetry_config, forcing_config, boundary_data_config)
 
-`prepare_forcing`'s work, on the components it reads. The grid comes from the
-processed bathymetry rather than the grid config alone, so the output's land mask matches the model
-exactly, which means `prepare_bathymetry` must have run first. It stays on the CPU regardless of the
-forcing config's `architecture` — that field selects where the interpolation kernel runs, and
-building the masks needs scalar access to the bathymetry.
+`prepare_forcing`'s work, on the components it reads. The grid comes from the processed bathymetry,
+so the output's land mask matches the model exactly and `prepare_bathymetry` must have run first. It
+stays on the CPU regardless of the forcing config's `architecture`, which only selects where the
+interpolation kernel runs.
 
-The period comes from the forcing config itself, not from the run, so one prepared file serves
-any run inside it. The open edges come from the
-boundary data config, so the mask leaves those edges' velocity faces where the open boundary needs
-them; a `nothing` boundary data config is closed all round.
+The period comes from the forcing config itself, not from the run, so one prepared file serves any
+run inside it. The open edges come from the boundary data config; a `nothing` boundary data config
+is closed all round.
 """
 regrid_forcing(grid_config, bathymetry_config, ::Nothing, boundary_data_config) = nothing
 
@@ -569,8 +554,7 @@ end
 """
     daily_time_steps(records; max_gap = FORCING_MAX_GAP)
 
-`uniform_time_steps` at a one-day spacing: the cadence of the NorKyst daily-average interior
-forcing.
+`uniform_time_steps` at a one-day spacing.
 """
 daily_time_steps(records; max_gap = FORCING_MAX_GAP) =
     uniform_time_steps(records, Day(1); max_gap, unit = "day")
@@ -599,7 +583,7 @@ function prepared_variable(source_name, target_grid, source, filepath, config::A
     x, y = reshape(x, shape), reshape(y, shape)
     z = source_level_coordinate(source, znodes(target_grid, LZ()))
     mask_fill = source_fill(source_validity(filepath, source_name))
-    # Zero everywhere: the interior relaxation band is gone. See `prepare_forcing`.
+    # Zero everywhere; see `regrid_forcing`.
     lambda = zeros(Float32, size(mask))
 
     return PreparedVariable(
@@ -631,10 +615,8 @@ function write_forcing_file(filepath, target_grid, variables, steps, source, arc
         define_forcing_dimensions!(ds, target_grid, [step.date for step in steps])
         for variable in variables
             # One horizontal level of one time step per chunk. Both this writer and
-            # `load_from_netcdf` touch exactly one time index at a time, so a chunk spanning
-            # several time steps would be decompressed and recompressed once per step; the
-            # netCDF default chunking does span them and makes the write an order of magnitude
-            # slower.
+            # `load_from_netcdf` touch one time index at a time, so a chunk spanning several
+            # time steps would be decompressed and recompressed once per step.
             chunksizes = [size(variable.mask, 1), size(variable.mask, 2), 1, 1]
             for name in (variable.name, variable.name * "_lambda")
                 defVar(ds, name, Float32, variable.dimensions; chunksizes,

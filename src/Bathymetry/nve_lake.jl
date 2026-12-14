@@ -204,9 +204,9 @@ Grid the downloaded depth map onto the raw grid and write it to `config.raw_file
 and contour vertices at their depth and the outline's vertices at 0 m, linearly interpolated, then
 every cell outside the outline set to land.
 
-A water cell inside a triangle of shore vertices alone interpolates to 0 m, which is land, and on
-Mjøsa's 20 m contours that is 11 % of the lake. Its depth is somewhere between the shore and the
-shallowest contour, so it takes half the shallowest contour's depth.
+A water cell inside a triangle of shore vertices alone interpolates to 0 m, which is land. Its depth
+is somewhere between the shore and the shallowest contour, so it takes half the shallowest contour's
+depth.
 """
 function write_lake_bathymetry(config::NVELakeBathymetryConfig)
     Nx, Ny, _ = config.size

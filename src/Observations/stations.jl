@@ -209,9 +209,8 @@ end
 
 `(time, depth, value)` rows from one file, by the schema `CsvObservations` documents.
 
-Hand-parsed rather than through a CSV package: the schema is three columns of numbers and a
-timestamp, and taking on a dependency to split on a delimiter would be the larger change. Quoted
-fields are not supported, which the schema does not need.
+Hand-parsed rather than through a CSV package, since the schema is a timestamp and two numbers.
+Quoted fields are not supported.
 """
 function read_observation_csv(path, delimiter::Char, time_format)
     lines = readlines(path)

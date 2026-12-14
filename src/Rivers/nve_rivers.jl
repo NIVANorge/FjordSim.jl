@@ -25,7 +25,7 @@ const NVE_HYDAPI_URL = "https://hydapi.nve.no/api/v1"
 # https://hydapi.nve.no/Users — an email address and nothing else.
 const NVE_API_KEY_VARIABLE = "NVE_API_KEY"
 
-# HydAPI parameter codes, from `GET /Parameters` (47 of them). These four are the ones a river
+# HydAPI parameter codes, from `GET /Parameters`. These are the ones a river
 # forcing could want; the full list is in the docstring of `NVERiversConfig`.
 const NVE_WATER_TEMPERATURE = 1003     # Vanntemperatur, °C
 const NVE_DISCHARGE = 1001             # Vannføring, m³/s
@@ -48,10 +48,9 @@ const NVE_REQUEST_INTERVAL = 0.25
 const NVE_SECONDS_PER_YEAR = 365.25 * 24 * 3600
 const NVE_SECONDS_PER_DAY = 24 * 3600
 
-# NVE's ArcGIS REST endpoint, which needs no key. The `nve.geodataonline.no` host that older NVE
-# documentation and Geonorge's own service register still name no longer resolves; this is the live
-# one. Geonorge distributes the same ELVIS data, but only as whole-country SOSI/Shape/GML downloads
-# plus a WMS — there is no queryable feature service there, which is why this reads NVE directly.
+# NVE's ArcGIS REST endpoint, which needs no key. Geonorge distributes the same ELVIS data, but only
+# as whole-country SOSI/Shape/GML downloads plus a WMS — there is no queryable feature service
+# there, which is why this reads NVE directly.
 const NVE_MAP_URL = "https://kart.nve.no/enterprise/rest/services"
 
 # ELVIS (Elvenettverk): the complete directed river network, every watercourse as a line with a flow
@@ -87,20 +86,19 @@ One river of an `NVERiversConfig`: where its **outlet** is, and which HydAPI sta
   `latitude`. This is what a config with no `minimum_discharge` uses for all its rivers.
 
 `longitude` and `latitude` are the **river mouth**. They are not the gauge's coordinates and cannot
-be derived from them: a gauging station sits tens of kilometres upstream at 4 to 100 m elevation,
-and HydAPI's own catchment-outlet fields are unusable — `utmEastOutlet`/`utmNorthOutlet` are `null`
-for every station checked, and `utmEastInlet` is a placeholder repeated verbatim across unrelated
-stations. The station's coordinates are read only to log a sanity check. Getting the mouth from the
-river network instead is what `nve_outlets` is for.
+be derived from them: a gauging station usually sits well upstream of the mouth, and HydAPI's own
+catchment-outlet fields are unusable — `utmEastOutlet`/`utmNorthOutlet` are `null`, and
+`utmEastInlet` is a placeholder repeated verbatim across unrelated stations. The station's
+coordinates are read only to log a sanity check. Getting the mouth from the river network instead is
+what `nve_outlets` is for.
 
-Two stations rather than one, because discharge and temperature are frequently not co-located.
-Glomma is the case in point: discharge at Solbergfoss (`2.605.0`, 40 464 km², 97 % of the outlet
-catchment) and temperature 40 km downstream at Sarpfossen (`2.1087.0`), with no station carrying
-both. Either may be `""`:
+Two stations rather than one, because discharge and temperature are frequently not co-located: a
+river can have its discharge gauged at one place and its temperature at another, with no station
+carrying both. Either may be `""`:
 
 - `temperature_station = ""` gives that river the mean temperature of the gauged ones
   (`nve_fill_temperatures!`). This is the escape for a station whose sensor is not trustworthy,
-  and one is needed: Akerselva's 2020 water temperature averages 21.2 °C and peaks at 31.1 °C.
+  and one is needed when a river's temperature record is implausibly warm.
 - `discharge_station = ""` skips the discharge download. `river_discharge` then falls back to the
   catchment normal, constant in time.
 
@@ -206,15 +204,11 @@ default. HydAPI is asked for every calendar year the period touches (`nve_years`
   states its own mouth coordinates.
 - **A discharge in m³/s** — every river mouth NVE has in the model domain at or above that size is
   discovered from the map services, and `outlets` becomes a list of *overrides* keyed by
-  `vassdragsnr`. No coordinate is stated anywhere. `examples/oslofjorden/oslofjorden.jl` uses `0.5`, which gives 21
-  rivers covering 99.6 % of the domain's 1184 m³/s of freshwater.
+  `vassdragsnr`. No coordinate is stated anywhere.
 
 Discovery is what `nve_outlets` does, and the reason it exists is that hand-copied outlets are
-wrong in ways nothing checks. Measured against NVE's own river mouths, the Oslofjord coordinates
-this config first carried — lifted from the OF800 dataset's outlet table — put Mosseleva 7 km and
-Gjersjøelva 6 km from their rivers, dropped Drammenselva 602 m from the nearest water into a column
-at the 2 m `minimum_depth` floor, missed Glomma's western arm entirely, and put Glomma itself on a
-shelf beside both of its beds rather than in either.
+wrong in ways nothing checks: a coordinate can sit kilometres from its river, or beside a river bed
+rather than in it.
 
 `margin`, in degrees, is how far past the domain the river network is fetched. It has to be
 non-zero: a spatial query returns whole features, but a segment whose *successor* lies wholly
@@ -229,14 +223,14 @@ left `""`, it is read from the `$NVE_API_KEY_VARIABLE` environment variable. The
 its rivers without one.
 
 # Parameters
-`GET /Parameters` lists 47. Four could matter to a river forcing, and only two are used:
+`GET /Parameters` lists them. Four could matter to a river forcing, and only two are used:
 
 | code | name | unit | used |
 |---|---|---|---|
 | 1001 | Vannføring / Discharge | m³/s | yes, as the inflow `Q(t)` of `river_discharge` |
 | 1003 | Vanntemperatur / Water temperature | °C | yes, as the `T` river value |
-| 1002 | Vannhastighet / Water speed | m/s | no — **9 stations nationwide**, and it is the gauge cross-section mean velocity tens of km upstream, not a river-mouth inflow. Rivers enter here as a volume flux through the surface, carrying no momentum |
-| 1006 | Ledningsevne / Conductivity | µS/cm | no — 16 stations nationwide, and river values (20–200 µS/cm) are fresh anyway |
+| 1002 | Vannhastighet / Water speed | m/s | no — **few stations**, and it is the gauge cross-section mean velocity tens of km upstream, not a river-mouth inflow. Rivers enter here as a volume flux through the surface, carrying no momentum |
+| 1006 | Ledningsevne / Conductivity | µS/cm | no — few stations, and river values are fresh anyway |
 
 There is **no salinity parameter**, which is why `constants` writes `S = 0` rather than reading it.
 
@@ -300,34 +294,31 @@ Every river this config forces, as `NVERiver`s with a mouth, a name and an id.
 
 With no `minimum_discharge` this is just `config.outlets`, and nothing is read. Otherwise it is the
 **discovered** set, derived once from the cached map-service responses and memoised into
-`config.discovered` — the config is mutable for the same reason `DybdedataConfig` is, so that a
-derivation shared by several hooks happens once per run rather than once per river cell.
+`config.discovered`, so that a derivation shared by several hooks happens once per run rather than
+once per river cell.
 
 The derivation, in order:
 
 1. Every ELVIS segment is directed downstream and shares its endpoints exactly with its neighbours,
-   so a **river mouth is an end-vertex that is not the start-vertex of any segment**. On the
-   Oslofjord domain, 16 365 segments give 463 such terminals.
-2. Keep the terminals whose catchment (`vnrnfelt`) is one REGINE calls sea-draining — 57 of the 463
-   — since the rest are network endpoints at lakes and at the edge of the mapped area.
-3. Drop the ones outside the domain itself — 49 survive on Oslofjorden. `margin` had the network
+   so a **river mouth is an end-vertex that is not the start-vertex of any segment**.
+2. Keep the terminals whose catchment (`vnrnfelt`) is one REGINE calls sea-draining, since the rest
+   are network endpoints at lakes and at the edge of the mapped area.
+3. Drop the ones outside the domain itself. `margin` had the network
    fetched wider than the domain precisely so this step has something to cut, and cutting it here is
    also what removes the inland terminals that a large catchment has upstream of the fjord.
-4. Drop `Q̄ < minimum_discharge`, where `Q̄` is the catchment's normal annual runoff in m³/s — 21
-   survive at Oslofjorden's 0.5 m³/s.
+4. Drop `Q̄ < minimum_discharge`, where `Q̄` is the catchment's normal annual runoff in m³/s.
 5. Keep **one mouth per catchment**, the one whose segment has the highest Strahler order, ties
-   broken by `vassdragsnr` so the choice is deterministic. Three Oslofjord catchments offer two
-   terminals and in each case one of them is an inland artifact tens of kilometres away. A
-   catchment offering more than one *inside* the domain is warned about rather than silently
-   halved, because that is a genuine distributary and the setup may want both.
+   broken by `vassdragsnr` so the choice is deterministic. A catchment can offer a second terminal
+   that is an inland artifact far from the fjord. A catchment offering more than one *inside* the
+   domain is warned about rather than silently halved, because that is a genuine distributary and
+   the setup may want both.
 6. Sort by descending `Q̄`, `vassdragsnr` behind it, and assign ids by that rank — so an id also
    states how large a river is, and two rivers of equal size keep the same ids run after run.
 7. Apply `config.outlets` as overrides, matched on the terminal segment's `vassdragsnr`.
 
-Note that a real distributary survives step 5 whenever NVE files it under its own catchment, which
-is what happens to Glomma's western arm: ELVIS puts Vesterelva in the small Seutelva catchment, so
-it is discovered as a river in its own right and the setup only has to correct its name and its
-share of Glomma's discharge.
+Note that a real distributary survives step 5 whenever NVE files it under its own catchment, as
+happens to one arm of Glomma: it is then discovered as a river in its own right and the setup only
+has to correct its name and its share of the main river's discharge.
 
 Nothing here tests the model's land mask. It does not need to: an outlet that survives all seven
 steps but is nonetheless inland is dropped by `river_cells`, which already refuses to place a river
@@ -383,9 +374,7 @@ crossing the box edge comes back intact — but its downstream neighbour, lying 
 not, which leaves the crossing segment looking like a river mouth. Reading wider than the domain
 and cutting back to it is what makes those false mouths land outside the filter.
 
-Measured on Oslofjorden: querying the domain alone returns 14 132 segments with 481 terminals,
-grown by 0.1° it returns 16 365 with 463. Some of those 481 were segments the box had cut off from
-their own downstream neighbour, and the margin gives them one back; the margin ring then introduces
+The margin gives such segments their downstream neighbour back; the margin ring then introduces
 false terminals of its own at *its* edge, which is what step 3 of `nve_outlets` cuts.
 """
 function nve_domain(target_grid)
@@ -443,12 +432,8 @@ end
 Every feature of one layer intersecting `domain`, paging until the service stops asking for more.
 
 A page carrying `maxRecordCount` features sets `exceededTransferLimit`; the next page is the same
-query at the next `resultOffset`. The Oslofjord river network is 14 132 segments, so eight pages.
-`geometryPrecision=6` is about 0.1 m and halves the payload without moving a node — the mouths it
-finds are the same set the full-precision geometry gives, and the same set the native EPSG:25833
-geometry gives at centimetre precision.
-
-The Oslofjord river network is 16 365 segments over the domain grown by `margin`, so nine pages.
+query at the next `resultOffset`. `geometryPrecision=6` is about 0.1 m and halves the payload
+without changing which nodes coincide.
 """
 function nve_map_features(config::NVERiversConfig, layer, fields, domain, geometry, description)
     features = Any[]
@@ -514,9 +499,7 @@ One river-network node as a `(longitude, latitude)` tuple.
 
 Nodes are compared **exactly**. That is safe rather than fragile: ELVIS is a topological network
 whose segments genuinely share their endpoints, and the service reprojects a shared node to the
-same output coordinate every time, so two segments meeting at a node agree bit for bit. Measured on
-the Oslofjord network, exact matching finds the same 481 mouths in EPSG:4326 as in the native
-EPSG:25833.
+same output coordinate every time, so two segments meeting at a node agree bit for bit.
 """
 nve_node(point) = (Float64(point[1]), Float64(point[2]))
 
@@ -645,9 +628,7 @@ end
 A catchment's normal annual runoff as a mean discharge in m³/s, or `nothing` when it has none.
 
 `qnormal_mm3aar` is the 1961–90 normal in millions of m³ per year. It is the size signal that makes
-a river with no gauge still scale by how large it is, and it checks out against observation where
-both exist: NVE gives Glomma 775.0 m³/s where Solbergfoss — 97 % of the catchment — measured a 2020
-mean of about 846 in a wetter-than-normal year.
+a river with no gauge still scale by how large it is.
 """
 function nve_catchment_discharge(catchment)
     runoff = get(catchment, "qnormal_mm3aar", nothing)
@@ -722,9 +703,8 @@ function nve_discover_outlets(segments, catchments, domain, config::NVERiversCon
 
     # Descending discharge, `vassdragsnr` ascending behind it. The tie-break is load-bearing rather
     # than tidy: `terminals` is a `Dict`, so its iteration order is not something to rely on, and
-    # equal runoffs are not rare — Borreelva and Selvikelva are both 0.67 m³/s on this domain. With
-    # discharge alone the two would swap ids between runs, and an id is what a log line, a plot
-    # legend and `nve_outlet` all identify a river by.
+    # equal runoffs are not rare. With discharge alone two rivers could swap ids between runs, and an
+    # id is what a log line, a plot legend and `nve_outlet` all identify a river by.
     sort!(found; by = entry -> (-first(entry), last(entry).vassdragsnr))
 
     return [nve_river_with_id(river, id) for (id, (_, river)) in enumerate(found)]
@@ -915,7 +895,7 @@ are translated rather than passed through as a `RequestError` naming only a numb
 
 **A window with no records is not a 404.** A series that exists but holds nothing in the requested
 interval comes back as **HTTP 200 with `observationCount: 0`** and an empty `observations` array —
-Sarpsfoss (`2.31.0`) has water temperature for 2002–2009 and answers exactly that for 2020. So a
+a station with data only for earlier years answers exactly that for a later one. So a
 successful request is not the same as data, which is why `fetch_rivers` checks the count rather
 than trusting the status; see `nve_observation_count`.
 
@@ -1303,9 +1283,8 @@ end
     nve_floor_at_freezing!(temperatures, outlets)
 
 Raise every temperature below fresh water's freezing point to it, in place. Liquid river water is
-never colder, so a lower reading is a sensor under ice: Glomma at Glomstadfoss (`2.43.0`) reads down
-to −1.3 °C in February 2025. Carried into a model with ice, the deficit freezes at the mouth all
-winter: it built 7.8 m of ice at Mjøsa's Lillehammer mouth in 52 days.
+never colder, so a lower reading is a sensor under ice. Carried into a model with sea ice, the
+deficit freezes the water at the mouth all winter.
 """
 function nve_floor_at_freezing!(temperatures, outlets)
     for row in axes(temperatures, 1)
@@ -1367,7 +1346,7 @@ outlet's `discharge_fraction` applied to whichever answered:
    no station. Constant in time;
 4. `annualRunoff` from the cached station metadata, the same quantity for the *gauge's* catchment
    rather than the outlet's, which is all a manually stated outlet can reach. Constant in time;
-5. nothing, which is an error naming the outlet: a river is now a volume of water, and there is no
+5. nothing, which is an error naming the outlet: a river is a volume of water, and there is no
    neutral volume to fall back on.
 
 A gauge whose cached years hold no record on any date of `times` is an error too, rather than a

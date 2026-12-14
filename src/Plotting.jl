@@ -23,7 +23,7 @@ const BATHYMETRY_PLOT_MARGIN = (300, 150)
 const FORCING_PLOT_PIXELS_PER_CELL = 3
 const FORCING_PLOT_MARGIN = (200, 150)
 # A boundary section is one row of cells by a handful of levels, so it gets a fixed panel size
-# rather than one derived from the grid: a per-cell height would make eighteen levels unreadable.
+# rather than one derived from the grid: a per-cell height would make many levels unreadable.
 const BOUNDARY_PLOT_PANEL_SIZE = (420, 220)
 const ATMOSPHERE_PLOT_PIXELS_PER_CELL = 6
 const ATMOSPHERE_PLOT_MARGIN = (200, 200)
@@ -58,10 +58,9 @@ const RIVER_PLOT_DETAIL_SIZE = (560, 320)
 # panel: a river is fresh, and every built-in source writes it as a constant zero.
 const RIVER_PLOT_VALUE_NAME = "T"
 
-# Every river gets a distinguishable colour in the two line panels. `tab20` rather than the seven
-# `wong_colors` this used to be: a setup that discovers its outlets from NVE has as many rivers as
-# the domain has, which is 21 on Oslofjorden, so a seven-colour cycle repeated three times. The
-# cycle still repeats beyond twenty, which is why each line is also labelled.
+# Every river gets a distinguishable colour in the two line panels. `tab20` rather than a
+# seven-colour palette, since a domain can have more than twenty rivers. The cycle still repeats
+# beyond twenty, which is why each line is also labelled.
 const RIVER_PLOT_COLORS = Makie.to_colormap(:tab20)
 
 # Every variable of a prepared atmosphere file, with the colormap suiting each.
@@ -402,7 +401,6 @@ function plot_boundary_data(config::AbstractBoundaryDataConfig, boundary_file)
         depth = haskey(ds, "Nz") ? Array{Float64}(ds["Nz"][:]) : Float64[]
 
         for (block_index, block) in enumerate(blocks)
-            # Two rows per edge: the sections, then their colorbars.
             axis_row = 2 * block_index - 1
 
             for (column, panel) in enumerate(block.panels)
@@ -510,7 +508,6 @@ function plot_atmosphere(config::AbstractAtmosphereConfig, atmosphere_file)
         date = ds["time"][1]
 
         for (position, panel) in enumerate(panels)
-            # Two figure rows per panel row: the heatmap and its horizontal colorbar.
             row = 2 * cld(position, columns) - 1
             column = mod1(position, columns)
             data = Float32.(coalesce.(ds[panel.name][:, :, 1], NaN32))

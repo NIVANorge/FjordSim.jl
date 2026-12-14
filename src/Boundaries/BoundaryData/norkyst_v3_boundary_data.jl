@@ -10,11 +10,7 @@
 # the downloaded `u_eastward`/`v_northward` over each column's `h` (`depth_mean`), under the
 # hindcast's names `ubar_eastward`/`vbar_northward`. Reading it back is then the generic
 # `blended_slab`, with no `boundary_source_slab` method. The mean is over `h` rather than `h + ζ`,
-# which differs by under 1 % where the column is 100 m deep and the tide a metre. Measured against
-# the Norkyst-v3 hindcast's own barotropic pair along the Oslofjord's southern edge (58.95-59.05°N,
-# 10.2-11.02°E, 2024-10-01, 3156 points), the depth mean of its z levels cut to these 15 correlates
-# at 0.986 (east) and 0.991 (north), RMSE 1.3 cm/s against a 7-9 cm/s spread and 1 mm/s bias, no
-# different from the mean over all 25 of its levels.
+# a small difference where the column is much deeper than the tide is high.
 
 using Dates: Date
 using ..Regridding: depth_mean
@@ -91,7 +87,7 @@ mutable struct NorKystV3BoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
     stop_date::DateTime
 end
 
-# Hand-written for the reason `NorKystBoundaryDataConfig`'s is: `open_edges` may be one `Symbol`.
+# Hand-written like `NorKystBoundaryDataConfig`'s: `open_edges` may be one `Symbol`.
 function NorKystV3BoundaryDataConfig(;
     data_root,
     output_directory,

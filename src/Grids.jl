@@ -21,9 +21,8 @@ The geometry every `prepare_*` pipeline regrids onto, and the underlying grid `s
 wraps. Declared with no method, so a subtype that does not implement it fails as a `MethodError`
 naming the hook rather than silently inheriting some other config's idea of a grid.
 
-Named for the role rather than for a result type — it replaced a method on
-`Oceananigans.LatitudeLongitudeGrid`, under which a config describing a rectilinear, single-column
-or curvilinear grid could not have implemented the hook without lying about what it returns.
+Named for the role rather than for a result type, so a config describing a rectilinear,
+single-column or curvilinear grid can implement it.
 """
 function domain_grid end
 
@@ -241,10 +240,9 @@ end
     download_box(target_grid, margin)
 
 The longitude/latitude box a download covers, as `(minimum, maximum)` longitude and latitude
-pairs: `target_grid`'s own, widened by `margin` degrees on every side. Norkyst's grid is rotated
-against longitude and latitude, so the source cells whose centres fall inside the bare box leave
-the box's corners outside their bounding box: on the Oslofjord box the 800 m run's ended 535-617 m
-short of the south-west corner, whose wet cells then interpolated to 0.
+pairs: `target_grid`'s own, widened by `margin` degrees on every side. A source grid rotated
+against longitude and latitude leaves the bare box's corners outside the bounding box of the source
+cells whose centres fall inside it, so the margin keeps those corners covered.
 """
 download_box(target_grid, margin) = (
     (x_domain(target_grid)[1] - margin, x_domain(target_grid)[2] + margin),

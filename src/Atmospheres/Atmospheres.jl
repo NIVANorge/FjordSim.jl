@@ -323,8 +323,7 @@ The source is regular in projected meters, so a target node's fractional source 
 arithmetic and no search is needed. This is deliberately not
 `FjordSim.Regridding.interpolate_to_target!`: that one is trilinear and mask-driven, built for 3D
 ocean fields on a `RectilinearGrid` with land to exclude, whereas atmospheric fields are 2D and
-defined everywhere, including over land. The target grid here is also small enough (order
-50 x 60) that there is nothing worth moving to a GPU.
+defined everywhere, including over land. The target grid is small, so it stays on the CPU.
 """
 function interpolate_to_target!(output, slab, x, y, source::ProjectedAtmosphereGrid)
     Δx = source.x[2] - source.x[1]
@@ -361,12 +360,8 @@ end
 Regrid the downloaded atmosphere files onto a regular longitude/latitude grid covering
 `target_grid`, and write the single NetCDF file the simulation reads.
 
-The pipeline: `atmosphere_variable_names(config)` picks the variables →
-`atmosphere_time_steps(config)` gives the hourly records → `atmosphere_source_grid(config, …)`
-gives the downloaded geometry → `atmosphere_target_axes` derives the prepared grid →
-`projected_atmosphere_nodes` projects its nodes into the source projection → one bilinear
-`interpolate_to_target!` per variable per step → streaming NetCDF write. Only the three hooks
-are dataset-specific.
+Only `atmosphere_variable_names`, `atmosphere_time_steps` and `atmosphere_source_grid` are
+dataset-specific.
 
 Everything depending on the source's forecast structure — which forecast lead supplies which
 hour, de-accumulating fluxes within a run, unit conversion, wind rotation — happens in the
@@ -424,8 +419,7 @@ regrid_atmosphere(target_grid, ::Nothing) = nothing
     prepare_atmosphere(config)
 
 Regrid the atmosphere a setup names onto a regular longitude/latitude grid, and write the diagnostic
-plot. Returns `nothing` for a `nothing` atmosphere config. Only picks out the two components this
-step reads and hands them to `regrid_atmosphere`.
+plot. Returns `nothing` for a `nothing` atmosphere config.
 
 # Returns
 The `regrid_atmosphere(target_grid, config)` named tuple with `plot_file` added.
@@ -611,9 +605,8 @@ end
 
 Stream the prepared file: one interpolated slab per variable per record.
 
-Chunked one horizontal slab per time step, as in `FjordSim.Forcing.write_forcing_file` — the
-default chunking spreads a single time step across the whole file and made that writer an order
-of magnitude slower.
+Chunked one horizontal slab per time step, as in `FjordSim.Forcing.write_forcing_file`, because the
+default chunking spreads a single time step across the whole file.
 """
 function write_atmosphere_file(filepath, longitude, latitude, variables, records, source, x, y)
     isdir(dirname(filepath)) || mkpath(dirname(filepath))

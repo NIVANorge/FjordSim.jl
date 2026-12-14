@@ -182,8 +182,8 @@ const OSLOFJORD_BASIN_CAST_STATIONS = [
     Station(name = "Bn1", longitude = 10.646733, latitude = 59.880634),  # Lysakerfjorden
 ]
 
-# Viker's tide over the boundary's, from `scripts/measure_boundary_tide.jl` over 2024-10-01 to
-# 2026-09-30.
+# Gain and phase shift (degrees) taking each tidal constituent at the boundary to Viker's. The
+# comments give the boundary and observed amplitudes at Viker, ± the fit's uncertainty.
 const VIKER_TIDE_GAINS = [
     TidalGain("M2", 0.704, 3.3),     # 17.41 cm at the boundary, 12.26 observed, ± 0.08
     TidalGain("S2", 1.377, -27.6),   # 1.72 cm at the boundary, 2.37 observed, ± 0.08
@@ -195,7 +195,6 @@ const VIKER_TIDE_GAINS = [
 
 data_root = fjord_data_root("oslofjorden")
 start_date = DateTime(2024, 10, 1)
-# Two years, two whole winters.
 stop_date = DateTime(2026, 10, 1)
 # The full-field writers start a new file each month, so a finished month can leave the VM.
 monthly_splits = [(start_date + Month(month) - start_date) / Second(1) for month in 1:23]
@@ -238,9 +237,9 @@ FjordConfig(
         close_narrow_passages = true,
         spike_ratio           = 0.5,
         minimum_cell_fraction = 0.2,
-        # 0.25 took 34 m off Fl1 and 24 m off Hm4; 0.5 takes 8 and 4.
+        # Limits the depth lost from the deep basins (README.md).
         max_slope_factor      = 0.5,
-        # Regridding took Svelvik to 5.6 m against 11 m real.
+        # Regridding otherwise cuts the depth of the Svelvik sill.
         preserve_sills        = true,
         # The Drøbak jetty, a ~1 m ridge whose 4 m and ~8 m openings are narrower than a cell: 2 m
         # passes its cross-section. Without it the sill is the 23.5 m channel the jetty closes
@@ -248,7 +247,7 @@ FjordConfig(
         depth_caps            = [
             DepthCap(longitude = [10.6096, 10.6100, 10.6005], latitude = [59.6725, 59.6648, 59.6641], depth = 2.0),
         ],
-        # Walled-off cells in the boundary row sat below −1.5 °C.
+        # Walled-off cells in the boundary row can cool below freezing.
         raise_boundary_pockets = true,
         geonorge_cache        = true,
         regrid_cache          = false,
@@ -471,7 +470,7 @@ FjordConfig(
         ),
         callbacks = (
             ProgressCallback(name = :progress, interval = 1hour, report = progress),
-            # Test: the downslope flow with CATKE's mixing recomputed after it (KNOWN_ISSUES.md).
+            # The downslope flow with CATKE's mixing recomputed after it (KNOWN_ISSUES.md).
             DownslopeFlowWithStateUpdate(
                 DownslopeFlow(name = :downslope, tracers = (:T, :S), friction_timescale = 1000),
             ),

@@ -3,7 +3,7 @@
 #
 #     julia --project scripts/measure_boundary_tide.jl CONFIG GAUGE
 #
-# e.g. for the Oslofjord setup and Viker,
+# e.g. for the Oslofjord setup and the Viker gauge,
 #
 #     julia --project scripts/measure_boundary_tide.jl examples/oslofjorden/oslofjorden.jl Viker
 #
@@ -15,10 +15,10 @@
 # `TidalGain(constituent, observed / boundary amplitude, observed - boundary phase)` per constituent,
 # ready to paste into the setup. Averaging along the band is sound where the boundary tide is nearly
 # uniform along the edge, and gauge-over-boundary stands for gauge-over-model where the model carries
-# the boundary tide to the gauge unchanged; both hold for the Oslofjord (see its setup).
+# the boundary tide to the gauge unchanged.
 #
-# A config whose boundary data config wraps another one in a `source` field, as the Oslofjord's tide
-# and salinity corrections do, is measured on the innermost source.
+# A config whose boundary data config wraps another one in a `source` field is measured on the
+# innermost source.
 using FjordSim
 using FjordSim: BoundaryData, Configs
 using FjordSim.Observations: KartverketSeaLevel, fetch_observations, observation_series, observation_stations

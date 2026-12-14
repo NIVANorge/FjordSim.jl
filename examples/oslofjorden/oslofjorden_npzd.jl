@@ -56,9 +56,8 @@ using Dates: dayofyear
 # --- The literature ---------------------------------------------------------------------------
 #
 # Every number below is from NIVA report L.NR. 7626-2021, *Overvåking av Ytre Oslofjord 2019-2023.
-# Tilførsler og undersøkelser i vannmassene i 2020* — the monitoring year this run simulates, so
-# the profiles and the forcing describe the same twelve months. Where a value is an assumption
-# rather than a measurement it says so.
+# Tilførsler og undersøkelser i vannmassene i 2020*. Where a value is an assumption rather than a
+# measurement it says so.
 
 # Station OF-1 (outer Oslofjord, 440 m) on 10 March 2020: the pre-bloom profile, the one visit of
 # the year when nitrate is closest to conservative, so it is the shape to hang a seasonal cycle on.
@@ -75,11 +74,11 @@ const NITRATE_PROFILE_WINTER = [6.7, 6.4, 7.9, 8.6, 9.3, 8.6, 8.6, 8.6, 9.3, 12.
 const NITRATE_SUMMER_SURFACE = 0.05
 
 # The drawdown is a growing-season *window* rather than a peak, because that is what the data shows:
-# LA-1 read 94 µg N/L at 2 m in January, then below detection on every visit from 18 June to
-# 15 September, then 95 µg N/L again on 10 November. A Gaussian centred on midsummer cannot hold a
-# four-month floor and still come back up by November — fitted to both ends it sat 15x above the
-# observed August surface — so the shape is a product of two logistics: drawdown switching on
-# through the spring bloom, and off again when autumn mixing re-supplies the surface.
+# LA-1 read 94 µg N/L at 2 m in January, then below detection on every visit from 18 June to 15
+# September, then 95 µg N/L again on 10 November. A Gaussian centred on midsummer cannot hold a
+# four-month floor and still come back up by November, so the shape is a product of two logistics:
+# drawdown switching on through the spring bloom, and off again when autumn mixing re-supplies the
+# surface.
 #
 # The onset is the Oslofjord spring bloom, which runs from late February into April; the end is
 # mid-October. Both widths are the fortnight-scale of those transitions.
@@ -105,7 +104,7 @@ const PHYTOPLANKTON_SUMMER = 1.6
 # inoculum a spin-up needs to have something to grow from.
 const PHYTOPLANKTON_WINTER = 0.05
 
-# Both assumptions. No Oslofjord mesozooplankton or detrital nitrogen series was found for 2020, and
+# Both assumptions. No Oslofjord mesozooplankton or detrital nitrogen series is used, and
 # these are the conventional NPZD spin-up fractions — a grazer stock well below its prey, and a
 # detritus pool small enough that the first weeks of the run set it rather than this file.
 const ZOOPLANKTON_FRACTION = 0.3
@@ -115,17 +114,10 @@ const DETRITUS_FRACTION = 0.2
 # biomass tracks light, not the mixed layer.
 const EUPHOTIC_SCALE = 25.0
 
-# How well the nitrate profile above actually does, scored against all 23 OF-1 and LA-1 nitrate
-# measurements the report publishes for 2020: mean bias +0.9, RMSE 2.2 mmol N m⁻³ on a field that
-# spans 0-13. The two ends that matter are close — 6.65 against 6.71 at the surface in January,
-# which is the instant the initial conditions are evaluated at, and 8.4 / 8.6 / 12.8 against 8.6 / 8.6 / 12.9
-# at 100, 200 and 400 m in the March profile.
-#
-# Every large residual is subsurface and late-season: 4.1 against 0.1 at 50 m in September, 7.8
-# against 2.2 at 100 m the same day. Those are not a seasonal cycle this shape is missing — OF-1's
-# 50 m nitrate runs 90, 6.6, 11, 49, 1.2, 22 µg N/L through the year, which is Skagerrak water
-# masses arriving and leaving, not a smooth drawdown. Reproducing them is the model's job, driven by
-# the open boundary; an analytic profile that tried would be fitting advection with a curve.
+# Every large departure of the observed nitrate from this shape is subsurface and late-season. OF-1's
+# 50 m nitrate runs 90, 6.6, 11, 49, 1.2, 22 µg N/L through 2020, which is Skagerrak water masses
+# arriving and leaving, not a smooth drawdown. Reproducing them is the model's job, driven by the
+# open boundary; an analytic profile that tried would be fitting advection with a curve.
 
 # Flow-weighted mean total nitrogen, in mmol N m⁻³, for the rivers the report gauges (its Table 4,
 # 2019): the published annual load divided by the published annual water volume, times the nitrate
@@ -145,7 +137,7 @@ const RIVER_TOTAL_NITROGEN = Dict(
 # 14 January. 0.6 is the middle of that, and it is the weakest number on this page.
 const RIVER_NITRATE_FRACTION = 0.6
 
-# Every other river in the domain — the nineteen `NVERiversConfig` discovers and this file never
+# Every other river in the domain — the ones `NVERiversConfig` discovers and this file never
 # names — gets the four gauged rivers' combined flow-weighted mean, 506 µg TotN/L: 24 849 t N on
 # 134 516 × 10³ m³ d⁻¹. A domain-mean concentration is a much better guess for an ungauged stream
 # than Glomma's, and it keeps the load scaling with each stream's own discharge, which is what the
@@ -268,9 +260,8 @@ At 59.5°N it gives 110 W m⁻² at the solstice and 6 W m⁻² in January, eith
 own 100 W m⁻² default.
 
 This is a boundary condition on OceanBioME's `PAR` field, so it runs inside a kernel: `ifelse` and
-`clamp` rather than branches, and no allocation. `t` is seconds from the run's `start_date`, which
-this file sets to 1 January — so day-of-year is `t / 86400` with no offset, and moving `start_date`
-means adding one here.
+`clamp` rather than branches, and no allocation. `t` is seconds from the run's `start_date`;
+day-of-year is taken as `t / 86400` with no offset, so this assumes `start_date` is 1 January.
 """
 @inline function surface_par(λ, φ, t)
     day = t / 86400
@@ -374,10 +365,10 @@ in the group — see `model_biogeochemistry` below.
 
 `invalid_fill_value = 0` rather than `ScaleNegativeTracers`' own `NaN` default: a cell whose N+P+Z+D
 total goes negative is rare but not impossible even away from `T`, and the thinnest partial-bottom
-cells this bathymetry has are numerically fragile enough to hit it within the first few hundred
-seconds of a run. `NaN` there is not a local error — every neighbouring cell's tracers are `NaN` by
-the next advection step, and the whole active domain follows within one output interval. `0` gives up
-exact mass conservation at that one cell in exchange for not losing the run.
+cells this bathymetry has are numerically fragile enough to hit it. `NaN` there is not a local
+error — every neighbouring cell's tracers are `NaN` by the next advection step, and the whole
+active domain follows within one output interval. `0` gives up exact mass conservation at that one
+cell in exchange for not losing the run.
 """
 negative_tracer_scaler(scale_negatives::Bool) =
     scale_negatives ? ScaleNegativeTracers(Tuple(keys(NPZD_PROFILES)); invalid_fill_value = 0) : nothing
@@ -396,8 +387,7 @@ element through `required_biogeochemical_tracers` — and `PhytoZoo`'s list is `
 being *temperature*, which it requires for its Q₁₀ and which is not a nitrogen pool at all. The
 scaler would therefore rescale temperature along with the nutrients on any cell holding a negative
 tracer, and set it to `NaN` wherever `N + P + Z + T + D` went negative. A `NaN` temperature is a
-`NaN` buoyancy, hence a `NaN` velocity, hence a `NaN` `Δt` — which is exactly how this run used to
-die, in `calculate_substeps`, before the first hour was out.
+`NaN` buoyancy, hence a `NaN` velocity, hence a `NaN` `Δt`, which fails in `calculate_substeps`.
 
 So the modifier is built by `negative_tracer_scaler` instead, over the four tracers that really do
 carry the nitrogen, and `scale_negatives` stays at its `false` default. `NPZD_PROFILES` names them, so
@@ -423,7 +413,7 @@ discharge. Only the values change, and only by one variable.
 The alternative was `NVERiversConfig`'s `constants` field, which already writes one fixed value per
 variable at every outlet. It is rejected here for what it cannot say: nitrogen in a Norwegian river
 is a catchment property — Glomma drains the agricultural Østlandet at 638 µg TotN/L, Drammenselva
-463 — and one number for all twenty-one outlets would throw that away.
+463 — and one number for every outlet would throw that away.
 """
 struct NPZDRivers{R} <: AbstractRiverConfig
     base::R

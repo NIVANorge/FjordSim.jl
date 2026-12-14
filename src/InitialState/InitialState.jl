@@ -130,8 +130,7 @@ fetch_initial_state(target_grid, ::Nothing, date) = nothing
     prepare_initial_state(config)
 
 Regrid the initial state a setup names onto its simulation grid. Returns `nothing` for a `nothing`
-initial-state config. Only picks out the four components this step reads and hands them to
-`regrid_initial_state`.
+initial-state config.
 """
 prepare_initial_state(config::AbstractFjordConfig) = regrid_initial_state(
     grid_config(config),

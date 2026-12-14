@@ -2,7 +2,7 @@
 # function takes paired vectors, or a time axis and a series, and returns numbers. That is what lets
 # the same code score a tide gauge, a current meter and a CTD cast.
 #
-# The set is the one the two FjordOs reports use, plus the summary diagrams they predate. METreport
+# The set is the one the FjordOs reports use, plus summary diagrams. METreport
 # 11/2017 scores with monthly means and variances (Table 6), harmonic amplitude and phase (Table 3),
 # a 49-hour running mean to separate the estuarine circulation (its eq. 3), the barotropic/baroclinic
 # split (its eqs. 1-2), and QQ and scatter plots; Taylor and target diagrams are the standard way to
@@ -21,9 +21,9 @@ The summary of one model-observation comparison. Built by `skill_metrics`.
 - `centred_rmse`: the same with the bias removed, so `rmse² = bias² + centred_rmse²`. This is the
   radial coordinate of a Taylor diagram and the one to quote when a constant offset is not the
   interesting part of the error.
-- `correlation`: Pearson correlation in time. The reports are blunt that this is the metric a
-  high-resolution model does worst on, and that the reason is physical rather than a defect: a model
-  resolving eddies and meanders puts them in the right statistics at the wrong moment.
+- `correlation`: Pearson correlation in time. A high-resolution model often does worst on this
+  metric for a physical reason rather than a defect: a model resolving eddies and meanders puts
+  them in the right statistics at the wrong moment.
 - `std_ratio`: `modelled_std / observed_std`. Above one means the model is too energetic.
 - `willmott`: Willmott's index of agreement, `1 - Σ(m-o)² / Σ(|m-ō| + |o-ō|)²`, in `[0, 1]` with 1
   perfect. Bounded and defined even when the observations barely vary, which is why it is preferred
@@ -98,10 +98,9 @@ end
 
 Count, mean and variance of `values` per calendar month, as a `Dict` keyed by `(year, month)`.
 
-METreport 11/2017 Table 6 reports exactly this for observed and simulated temperature at
-Åsgårdstrand, and the count matters as much as the moments there: the observed and simulated counts
-differ by a third in every row because the instrument has gaps and the model does not, so a mean
-difference cannot be read without knowing how many samples each came from.
+METreport 11/2017 Table 6 reports exactly this for observed and simulated temperature. The count
+matters as much as the moments: an instrument has gaps and the model does not, so a mean difference
+cannot be read without knowing how many samples each came from.
 """
 function monthly_statistics(times, values)
     buckets = Dict{Tuple{Int,Int},Vector{Float64}}()
@@ -204,11 +203,9 @@ end
 The thirteen constituents METreport 11/2017 Table 3 reports, in that table's order (by period,
 longest first). Periods are the standard astronomical ones the report quotes.
 
-Only eleven of them were in FjordOs' own tidal forcing; SA and SSA were not, and the report's point
-in listing them anyway is that the model picks them up regardless, through the daily-mean sea level
-it takes from NorKyst at the open boundary. That test applies to a FjordSim run unchanged — and more
-directly, since FjordSim imposes no harmonic forcing at all and takes its entire tide from the
-boundary data.
+SA and SSA are not tidal forcing in the report's model; the point of listing them anyway is that the
+model picks them up regardless, through the daily-mean sea level it takes at the open boundary. That
+test applies to a FjordSim run unchanged.
 """
 const TIDAL_CONSTITUENTS = [
     TidalConstituent("SA", 8764.0),

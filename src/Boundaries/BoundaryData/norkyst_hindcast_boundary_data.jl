@@ -8,15 +8,12 @@
 # z-interpolated fields — `temperature`, `salinity`, `u_eastward`, `v_northward`, `zeta` — on 25
 # levels, and `sdepth` carries the same run on its native 40 terrain-following levels. The
 # barotropic pair lives only in `sdepth`, so a day's download opens one file from each. They share
-# the grid exactly (both 2747 x 1148, X and Y both 0:800:… metres), so the two halves land in one
-# subset with no regridding, and no s-level transform is needed because the barotropic fields are
-# two-dimensional.
+# the grid exactly, so the two halves land in one subset with no regridding, and no s-level
+# transform is needed because the barotropic fields are two-dimensional.
 #
 # The pair is `ubar_eastward`/`vbar_northward` here, already rotated to geographic axes by met.no,
-# where the operational collection publishes ROMS' grid-relative `ubar`/`vbar` and
-# `NorKystBoundaryDataConfig` has to derotate them itself. So this config wants no
-# `boundary_source_slab` method at all, and the generic `blended_slab` default applies to all seven
-# variables.
+# where the operational collection publishes ROMS' grid-relative `ubar`/`vbar`. So this config needs
+# no `boundary_source_slab` method; the generic `blended_slab` default applies to all seven variables.
 
 using ..NorKyst:
     NORKYST_HINDCAST_CATALOG_URL,
@@ -36,9 +33,8 @@ using ..NorKyst:
 # The two variables that come from the `sdepth` file rather than the `zdepth` one.
 const NORKYST_HINDCAST_BAROTROPIC_VARIABLES = ("ubar_eastward", "vbar_northward")
 
-# Source variable names and the FjordSim boundary names they become. The mapping is what renames
-# the derotated barotropic pair to the `ubar`/`vbar` the read side expects, so nothing downstream
-# has to know which collection a variable came from.
+# Source variable names and the FjordSim boundary names they become; this renames the derotated
+# barotropic pair to the `ubar`/`vbar` the read side expects.
 const NORKYST_HINDCAST_BOUNDARY_VARIABLE_NAMES = Dict(
     "temperature" => "T",
     "salinity" => "S",
@@ -56,9 +52,8 @@ Configuration for downloading and subsetting hourly Norkyst-v3 hindcast data alo
 boundaries. The counterpart of [`NorKystBoundaryDataConfig`](@ref) for a run window predating
 2017-02-20.
 
-Every record is kept, unlike the interior forcing's one-a-day: a Flather boundary compares the
-model's own elevation against the exterior one, so the boundary row is the one place the tide has to
-survive, and a daily sample would alias it away.
+Every record is kept, unlike the interior forcing's one-a-day: a daily sample would alias the tide
+the Flather condition needs.
 
 # Fields
 - `data_root`: Directory holding this setup's boundary files. Required.
@@ -74,8 +69,7 @@ survive, and a daily sample would alias it away.
 - `catalog_url`, `opendap_url`: the `zdepth` collection, which supplies all five full-field
   variables. Defaulted.
 - `barotropic_catalog_url`, `barotropic_opendap_url`: the `sdepth` collection, which supplies
-  `ubar_eastward` and `vbar_northward` and nothing else. Defaulted. Stated separately rather than
-  derived from a shared parent so that neither URL means something different from the other config's.
+  `ubar_eastward` and `vbar_northward` and nothing else. Defaulted.
 - `parameters`: Source variable names to extract. Required.
 - `start_date`, `stop_date`: The period downloaded and prepared, independent of the run's: every
   month it touches is downloaded, its end exclusive (`coverage_months`), and the prepared axis is
@@ -98,9 +92,8 @@ mutable struct NorKystHindcastBoundaryDataConfig <: AbstractNorKystBoundaryDataC
     stop_date::DateTime
 end
 
-# A hand-written keyword constructor for the same reason `NorKystBoundaryDataConfig` has one:
-# `open_edges` may be written as one `Symbol` or as a collection, and `@kwdef` would `convert`,
-# which has no method from `Symbol` to `Vector{Symbol}`.
+# Hand-written for the same reason as `NorKystBoundaryDataConfig`'s: `open_edges` may be one
+# `Symbol` or a collection.
 function NorKystHindcastBoundaryDataConfig(;
     data_root,
     output_directory,
@@ -148,7 +141,7 @@ end
     boundary_monthly_filename(config::NorKystHindcastBoundaryDataConfig, year, month)
 
 Name of the combined monthly Norkyst-v3 boundary NetCDF written for `year` and `month`. Distinct
-from the operational collection's name so the two can share one directory without colliding.
+from the operational collection's name, so the two can share one directory.
 """
 boundary_monthly_filename(config::NorKystHindcastBoundaryDataConfig, year, month) =
     "Norkyst-v3_boundary_$(year)$(lpad(month, 2, '0')).nc"
@@ -197,9 +190,8 @@ end
 Define `subset.parameters` on an already-open output file from a second template.
 
 `define_output_file` builds the file from one template, and a Norkyst-v3 day has two: the `zdepth`
-file, which supplies the dimensions and the five full fields, and the `sdepth` file, which supplies
-the barotropic pair alone. The pair is two-dimensional over `X`, `Y` and `time`, all of which the
-`zdepth` template already defined, so only the variables themselves are missing.
+file (dimensions and the five full fields) and the `sdepth` file (the barotropic pair alone). The
+pair's dimensions `X`, `Y` and `time` are already defined, so only the variables are missing.
 """
 function define_extra_parameters!(output, template, subset::NorKystSubset)
     for name in subset.parameters
@@ -223,11 +215,9 @@ end
 
 Download one month of hourly Norkyst-v3 into a single NetCDF, subset to the boundary band.
 
-Two source collections per day, so the driver differs from the single-collection ones in three
-places: the output file is defined from the `zdepth` template and then extended with the `sdepth`
-variables, each day's records are written from whichever file holds them, and the `sdepth` files are
-opened one at a time inside the loop rather than all up front — the `zdepth` handles are already
-held open for the whole month to total the time axis, and doubling that costs handles for nothing.
+Two source collections per day: the output file is defined from the `zdepth` template and extended
+with the `sdepth` variables, each day's records are written from whichever file holds them, and the
+`sdepth` files are opened one at a time to limit open handles.
 """
 function process_hindcast_boundary_month(
     year,
@@ -281,11 +271,8 @@ function process_hindcast_boundary_month(
                 barotropic_names,
             )
 
-            # Define the barotropic pair before any of it is written, rather than on the first day
-            # inside the loop. Defining a variable after data has been written to the file only
-            # works because the output happens to be NetCDF-4, and relying on that is a trap for
-            # whoever changes the format; doing it here costs one extra open of a file the loop
-            # opens anyway.
+            # Define the barotropic pair before any data is written: defining a variable afterwards
+            # only works for NetCDF-4.
             if !isempty(barotropic_names)
                 url = join((config.barotropic_opendap_url, month_directory, first(files)), "/")
                 open_remote(url) do barotropic

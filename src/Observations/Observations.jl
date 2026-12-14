@@ -76,11 +76,9 @@ One station's observations of one variable: a time axis, a depth axis, and a val
 one column. A profile record — a CTD programme, an ADCP — has one row per cast or sample time.
 
 **Profiles are interpolated onto one depth axis at read time.** Instruments do not sample the same
-depths twice: a CTD cast returns whatever the winch gave, and an ADCP's bins depend on its range.
-Carrying that through would make every comparison a special case, and a Hovmøller diagram needs a
-rectangular array anyway. The interpolation is linear and does not extrapolate — a depth outside a
-given cast's range is `NaN` for that cast, not the nearest value — so a shallow cast cannot invent
-deep water.
+depths twice, and comparisons and Hovmøller diagrams need a rectangular array. The interpolation is
+linear and does not extrapolate — a depth outside a cast's range is `NaN` for that cast, not the
+nearest value — so a shallow cast cannot invent deep water.
 
 # Fields
 - `station`: the station name, as the source calls it.
@@ -140,8 +138,7 @@ include("vannmiljo.jl")
     download_observations(config)
 
 Fetch every source in the setup's `observation_configs` over its domain: the longitude/latitude box
-of `domain_grid`, each source over its own period. Only picks out the grid and the sources and hands
-them to `fetch_observation_sources`.
+of `domain_grid`, each source over its own period.
 """
 download_observations(config::AbstractFjordConfig) =
     fetch_observation_sources(domain_grid(grid_config(config), CPU()), observation_configs(config))

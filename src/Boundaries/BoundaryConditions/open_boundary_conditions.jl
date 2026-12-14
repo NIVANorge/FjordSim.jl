@@ -37,9 +37,8 @@ using ..Grids: open_edges, LATERAL_EDGES
 The Orlanski-with-nudging scheme the 3D velocity and the tracers share, from the config's two
 timescales.
 
-One scheme object for both because the inflow/outflow distinction is the same physical statement
-wherever it is applied: on outflow radiate at the locally diagnosed phase speed and barely nudge, on
-inflow abandon radiation and nudge hard towards the data.
+On outflow it radiates at the locally diagnosed phase speed and barely nudges; on inflow it abandons
+radiation and nudges hard towards the data.
 """
 boundary_radiation_scheme(config) = NormalRadiation(;
     inflow_timescale = config.inflow_timescale,
@@ -51,16 +50,13 @@ boundary_radiation_scheme(config) = NormalRadiation(;
 #####
 ##### `GravityWaveRadiation` wants a 2-tuple `(transport, elevation)` per boundary node. The
 ##### prepared boundary file holds a depth-averaged velocity, so the transport is that velocity times
-##### the model's *own* column depth — the same `column_depth` operator the scheme's kernel uses, so
-##### the boundary transport is expressed in the model's bathymetry rather than the source's.
+##### the model's *own* column depth, the same `column_depth` operator the scheme's kernel uses.
 #####
-##### One function per edge rather than one function branching on an index: the boundary node is a
-##### different index of a different operator on each side.
+##### One function per edge: the boundary node is a different index of a different operator on each
+##### side.
 #####
 ##### No land guard: `FjordSim.BoundaryData.fill_boundary_gaps!` has already filled every dry
-##### boundary cell from its nearest wet neighbour, so a boundary series is finite everywhere. That is the
-##### one place the fill can live — see that function for why a sentinel reaching a scheme is not
-##### hypothetical.
+##### boundary cell from its nearest wet neighbour, so a boundary series is finite everywhere.
 
 @inline boundary_value(series, i, j, time) = @inbounds series[i, j, 1, time]
 
@@ -156,10 +152,9 @@ end
 
 The 3D velocity component normal to `edge`, radiating with `scheme` towards its own prepared series.
 
-This is the condition that used to be `NormalFlowBoundaryCondition(nothing)` — a closed wall, since
-`getbc` of `nothing` is `zero(grid)`. The series is passed straight through as the condition: a
-reduced `FieldTimeSeries` is a boundary condition Oceananigans indexes by the two tangential indices
-on its own, so no discrete-form wrapper is needed.
+The series is passed straight through as the condition: a reduced `FieldTimeSeries` is a boundary
+condition Oceananigans indexes by the two tangential indices on its own, so no discrete-form wrapper
+is needed.
 """
 open_normal_velocity_boundary_conditions(::Val{:south}, boundaries, scheme) = (
     v = (south = NormalFlowBoundaryCondition(boundary_series_value(boundaries, :v, :south); scheme),),
@@ -256,8 +251,7 @@ open_transport_boundary_conditions(::Val{edge}, boundaries) where {edge} =
 
 The two prepared series a `*_boundary_transport` function reads, under the names it reads them by.
 
-`barotropic_name` is `:ubar` or `:vbar` depending on the edge; both are bound under their own key so
-one parameter shape serves all four edges without a rename.
+`barotropic_name` is `:ubar` or `:vbar` depending on the edge.
 """
 transport_parameters(boundaries, barotropic_name::Symbol, edge) = NamedTuple{(barotropic_name, :eta)}((
     boundary_series_value(boundaries, barotropic_name, edge),
@@ -290,18 +284,11 @@ barotropic transport (from `ubar`/`vbar` and `eta`), and Orlanski radiation with
 Chapman condition on `η` itself, on every side carrying a gravity-wave transport condition — so a
 domain in the open ocean naming all four edges needs nothing extra here or there.
 
-The result is a boundary water, heat and salt actually cross — the
-first version of this config, `OpenLateralBoundary`, put `NormalFlowBoundaryCondition(nothing)` on the
-normal velocity, which is a closed wall, so only the tracers there were ever open.
+Water, heat and salt cross the boundary, since the normal velocity is open as well as the tracers.
 
 The values come from the boundary data config a setup names on its `FjordConfig`, read by
-`FjordSim.BoundaryData.boundary_series` and handed in by `build_simulation` — hourly NorKyst for the
-setups in `examples/`, because a Flather boundary without a tide is not worth prescribing and the interior
-forcing is daily means.
-
-Called `OpenLateralBoundaryFromForcing` while the boundary dataset hung off the forcing config. The
-values were never forcing — they are a separate hourly file from a separate collection read by a
-separate pipeline — and the name is the last place that said otherwise.
+`FjordSim.BoundaryData.boundary_series` and handed in by `build_simulation`. Hourly data is needed for
+the Flather condition to carry a tide.
 
 # Fields
 - `inflow_timescale`: seconds to nudge towards the exterior state on inflow. Marchesiello et al.
@@ -309,10 +296,7 @@ separate pipeline — and the name is the last place that said otherwise.
 - `outflow_timescale`: seconds to nudge on outflow, where radiation should do the work instead. About
   a year in the same reference; `Inf` is pure radiation.
 
-Both are fields rather than derivations, unlike the single `relaxation_timescale` this used to take
-from the forcing config: a genuinely open boundary treats inflow and outflow differently, and the
-outflow rate is information no other config states. Nothing in this stack has a default, so a setup
-states both.
+Both are stated by the setup; no other config carries the outflow rate.
 """
 struct OpenLateralBoundaryFromData <: AbstractBoundaryConditionConfig
     inflow_timescale::Float64
@@ -359,11 +343,10 @@ end
 The four groups one open edge contributes, merged: the Flather condition on the barotropic transport,
 and Orlanski radiation with nudging on the normal velocity, the tangential velocity and every tracer.
 
-Split out so `boundary_condition_sides` can `mapreduce` it over several open edges. The merge across
-edges is the same `recursive_merge` as within one, and it composes rather than colliding: on a domain
-open to the south and the west, `u` picks up a *tangential* condition at `.south` and a *normal* one at
-`.west`, and each tracer picks up both sides. A corner cell is the one place two edges' conditions meet,
-and which of them fills it is Oceananigans' halo-fill order rather than anything stated here.
+The merge across edges composes rather than colliding: on a domain open to the south and the west,
+`u` picks up a *tangential* condition at `.south` and a *normal* one at `.west`, and each tracer picks
+up both sides. In a corner cell two edges' conditions meet, and which of them fills it is
+Oceananigans' halo-fill order.
 """
 open_edge_boundary_conditions(edge::Val, series, tracers, scheme) = recursive_merge(
     open_normal_velocity_boundary_conditions(edge, series, scheme),

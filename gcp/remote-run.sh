@@ -49,8 +49,8 @@ sync_results() {
 }
 
 # Keep the two newest checkpoints in the bucket and delete the rest. A resume reads only the newest;
-# the other stands in should that upload be incomplete. Unpruned, `mjosa`'s year left 18 of them,
-# 9.8 GB. `sort -V` orders the loop first, then the iteration, as `resume_loop` picks them.
+# the other stands in should that upload be incomplete. `sort -V` orders the loop first, then the
+# iteration, as `resume_loop` picks them.
 prune_bucket_checkpoints() {
     owns_results || return 0
     local checkpoints
@@ -75,9 +75,8 @@ completed_parts() {
     done
 }
 
-# Upload each completed part and delete it from the VM's disk, which a year of output can fill:
-# `mjosa`'s 3-hourly 3D snapshots reach 110 GB in 185 days, on a 200 GB disk. A part that fails to
-# upload stays for the next round. The first part was synced under its unsuffixed
+# Upload each completed part and delete it from the VM's disk, which a long run's output can fill.
+# A part that fails to upload stays for the next round. The first part was synced under its unsuffixed
 # name before the split renamed it, so that partial copy goes from the bucket.
 free_completed_parts() {
     owns_results || return 0
@@ -158,7 +157,7 @@ stage_in() {
     # `ls` fails both when the prefix does not exist yet (fine, a first prep run) and when the VM's
     # service account cannot read the bucket (fatal). Only the first message means "empty", so match
     # it and let everything else abort: swallowing a 403 here hands the container an empty /data and
-    # the run dies ~12 minutes later complaining about a missing bathymetry file instead.
+    # the run dies much later complaining about a missing bathymetry file instead.
     local listing
     if listing="$(gcloud storage ls "$remote" 2>&1)"; then
         echo "staging $remote -> $local_dir"

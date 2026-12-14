@@ -36,13 +36,12 @@ abstract type AbstractNorKystConfig <: AbstractForcingConfig end
 
 Configuration for downloading and subsetting NorKyst-800m reanalysis data.
 
-A setup states where its forcing goes, which variables to extract and which period to cover.
 Only `catalog_url` and `opendap_url` are defaulted, being the NorKyst dataset's own public
 endpoints.
 
 `output_directory`, `output_file` and `plot_file` are names relative to `data_root`, resolved
-by `forcing_directory`, `forcing_path` and `plot_path`. Setting one to an absolute path
-overrides `data_root` for that entry only.
+by `forcing_directory`, `forcing_path` and `plot_path`. An absolute path overrides `data_root` for
+that entry only.
 
 # Fields
 - `data_root`: Directory holding this setup's forcing files. Required.
@@ -50,7 +49,7 @@ overrides `data_root` for that entry only.
 - `output_file`: Name of the prepared forcing NetCDF written by `prepare_forcing`.
 - `plot_file`: Name of the diagnostic forcing plot.
 - `architecture`: Where `prepare_forcing` interpolates — `:auto`, `:cpu` or `:gpu`, resolved by
-  `interpolation_architecture`. `:auto` keeps one config usable on a GPU machine and a laptop.
+  `interpolation_architecture`.
 - `margin`: Degrees of longitude/latitude the download reaches past the domain on every side, so
   the rotated source grid covers its corners.
 - `catalog_url`: THREDDS catalog URL listing available files.

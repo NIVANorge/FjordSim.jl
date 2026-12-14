@@ -35,13 +35,11 @@ const WALL_TIME = Ref(time_ns())
 The default `ProgressCallback` report: iteration, model time, time step, the per-component velocity
 maxima and the temperature range.
 
-Every reduction is taken on the `Field`, not on `interior(field)`. That is the whole difference
-between a useful report and a misleading one: a reduction over a `Field` on an `ImmersedBoundaryGrid`
-excludes the immersed periphery for free (`Oceananigans.ImmersedBoundaries.NotImmersed`), while
-`interior` hands back a bare array and throws that away. Oceananigans writes `zero(eltype)` into
-every immersed peripheral tracer cell at the top of each `update_state!`, and on a fjord grid most of
-the block is land — so the array form reported the land mask as the minimum temperature, for the
-whole run. It also keeps the reduction on the GPU rather than indexing a `CuArray` cell by cell.
+Every reduction is taken on the `Field`, not on `interior(field)`: a reduction over a `Field` on an
+`ImmersedBoundaryGrid` excludes the immersed periphery (`Oceananigans.ImmersedBoundaries.NotImmersed`),
+while `interior` returns a bare array that includes it. Oceananigans writes zero into every immersed
+peripheral tracer cell, so the array form would report the land mask as the minimum temperature. The
+`Field` form also keeps the reduction on the GPU.
 
 Reaches `sim.model.ocean.model.tracers.T`, so a model whose tracers omit `:T` needs a `report` of its
 own on its `ProgressCallback` rather than this one.
@@ -128,10 +126,8 @@ function save_fts(; jld2_filepath, fts_name, fts, grid, times, boundary_conditio
 end
 
 function recursive_merge(a::NamedTuple, b::NamedTuple)
-    # Get all unique keys from both NamedTuples
     all_keys = union(keys(a), keys(b))
 
-    # Initialize an empty NamedTuple for the result
     result_pairs = Pair{Symbol,Any}[]
 
     for key in all_keys
@@ -139,13 +135,10 @@ function recursive_merge(a::NamedTuple, b::NamedTuple)
         b_value = get(b, key, nothing)
 
         if a_value isa NamedTuple && b_value isa NamedTuple
-            # If both values are NamedTuples, recursively merge them
             push!(result_pairs, key => recursive_merge(a_value, b_value))
         elseif b_value !== nothing
-            # If only b_value exists or is not a NamedTuple, use b_value
             push!(result_pairs, key => b_value)
         else
-            # Otherwise, use a_value (if it exists)
             push!(result_pairs, key => a_value)
         end
     end
@@ -231,15 +224,14 @@ The directory a setup keeps `fjord`'s input data in, and the one it writes that 
 
 The environment names the *parent* — `FJORDSIM_DATA_ROOT` and `FJORDSIM_RESULTS_ROOT` — and the
 argument names the fjord under it, so one variable relocates every setup at once and a setup still
-states which fjord it is. Unset, they reproduce `~/FjordSim_data/<fjord>/` and
-`~/FjordSim_results/<fjord>/` exactly, which is what every setup spelled with `homedir()` before.
+states which fjord it is. Unset, they give `~/FjordSim_data/<fjord>/` and
+`~/FjordSim_results/<fjord>/`.
 
-This is what lets the same setup run against a laptop's home directory and a cloud VM's staging
-disk without editing the setup: the roots are the only thing that differs between the two, since
-every other path resolves against them.
+This lets the same setup run on a laptop and on a cloud VM without editing it: only the roots
+differ, since every other path resolves against them.
 
-A fjord that reads another's downloads passes that other name — `fjord_data_root("oslofjorden")` for
-Oslofjord's bathymetry source — so a relocation moves both.
+A setup that reads another fjord's downloads passes that other fjord's name, so a relocation moves
+both.
 """
 fjord_data_root(fjord) =
     joinpath(get(ENV, "FJORDSIM_DATA_ROOT", joinpath(homedir(), "FjordSim_data")), fjord)
@@ -255,7 +247,7 @@ const REMOTE_RETRY_BACKOFF_SECONDS = 5
 
 Run `body()`, retrying `REMOTE_RETRIES` times with exponential backoff. The THREDDS server
 intermittently stalls, refuses connections or answers `429 Too Many Requests` under load, and a
-month's download is hundreds of requests, so a single transient failure must not lose it.
+download is many requests, so a single transient failure must not lose it.
 """
 function with_retries(body, url)
     for attempt = 1:REMOTE_RETRIES

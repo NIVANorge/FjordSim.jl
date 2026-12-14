@@ -6,15 +6,12 @@
 
 Observations read from CSV files someone supplies, for the programmes that are not public.
 
-Most observation programmes other than tide gauges are held by their owner rather than published —
-current-meter moorings, monitoring-programme CTD casts, fixed thermistors. They arrive as spreadsheet
-exports in whatever shape their owner keeps them, so guessing at a parser per programme would be
-guessing; this reads **one stated schema** instead, and converting an export to it is a few lines of
-whatever the exporter speaks.
+Many observation programmes — current-meter moorings, CTD casts, fixed thermistors — are held by
+their owner rather than published, in whatever shape the owner keeps them. This reads **one stated
+schema**; an export is converted to it beforehand.
 
-Point series and profiles are one type rather than two because every one of these records is the
-same thing — a value at a station, at a time, at a depth — and a point instrument is a profile with
-one level.
+Point series and profiles share one schema: a value at a station, at a time, at a depth, where a
+point instrument is a profile with one level.
 
 # The schema
 

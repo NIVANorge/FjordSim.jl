@@ -49,12 +49,9 @@ across fjords.
   sampled sounding into land. `Inf` disables it.
 
   The gridding has no search radius, so it fills *every* cell the land polygons leave open from the
-  surrounding soundings, however far away. Where the FileGDB has neither soundings nor land — Swedish
-  territory, or a gap in its inland coverage — that invents open water: on a box reaching 11.20°E
-  and 59.93°N it made a 7 m deep sea of the land north of Drammen and a 100 m deep one of the coast
-  south of Strömstad, both up to tens of kilometres from the nearest sounding while every real wet
-  cell was within 1.5 km of one. Applied to a copy of the cached raw file, so changing it never
-  re-runs the gridding.
+  surrounding soundings, however far away. Where the FileGDB has neither soundings nor land — foreign
+  territory, or a gap in its inland coverage — that invents open water far from any sounding.
+  Applied to a copy of the cached raw file, so changing it never re-runs the gridding.
 - `interpolation_passes`: Passed to `NumericalEarth.regrid_bathymetry`.
 - `major_basins`: Passed to `NumericalEarth.regrid_bathymetry`.
 - `minimum_depth`: Passed to `NumericalEarth.regrid_bathymetry`, as a positive depth in metres.
@@ -66,13 +63,12 @@ across fjords.
   slivers interpolation leaves along a coastline, which `PartialCellBottom` then floors at
   `minimum_fractional_cell_height * Δz`. Such a sliver destabilizes its *neighbours*, not itself:
   the horizontal spacings are `Δrᶠᶜᶜ = min(Δrᶜᶜᶜ(i-1,j,k), Δrᶜᶜᶜ(i,j,k))`, so the face between a
-  floored 0.2 m cell and the ordinary cell beside it is 0.2 m thick while the volume it feeds is
-  metres thick, and `cell_advection_timescale` builds its vertical term from `Δzᶜᶜᶠ` and never
-  sees the thin cell at all. The time-step wizard therefore under-constrains `Δt` there, velocity
-  grows monotonically in the neighbouring cell over ~1500 iterations, and the run dies with
-  `InexactError: Int64(NaN)` from `calculate_substeps` once the timescale reduction goes NaN — the
-  last symptom rather than the cause. On `oslofjorden` a 9.4 cm sliver did this to the 4.9 m cell
-  beside it. Set it to a depth that leaves no sliver.
+  floored thin cell and the ordinary cell beside it is thin while the volume it feeds is metres
+  thick, and `cell_advection_timescale` builds its vertical term from `Δzᶜᶜᶠ` and never sees the
+  thin cell at all. The time-step wizard therefore under-constrains `Δt` there, velocity grows in
+  the neighbouring cell, and the run dies with `InexactError: Int64(NaN)` from `calculate_substeps`
+  once the timescale reduction goes NaN — the last symptom rather than the cause. Set it to a depth
+  that leaves no sliver.
 
   A floor alone is not enough, and on its own makes a second problem: lifting a sliver to a
   constant depth in much deeper water leaves a shallow *spike*, which destabilizes its neighbours
@@ -90,8 +86,7 @@ across fjords.
 
   The price is that the newly wet cells have no exterior profile of their own and are filled along
   the boundary by `FjordSim.BoundaryData.fill_boundary_gaps!`, so keep this small — a few cells, not
-  a few tens. On `oslofjorden` the southern band is nearly clear already and `5` moves nine cells,
-  none of them in the boundary row itself.
+  a few tens.
 - `max_island_cells`: `fill_small_islands` threshold — every 4-connected patch of land of at most
   this many cells that does not touch the domain edge is flooded to the mean depth of the sea
   around it. `0` disables the stage, leaving the single-cell case `fill_isolated_land_cells`
@@ -99,11 +94,8 @@ across fjords.
 
   This is the dual of `close_narrow_passages`: an unresolved *land* island instead of an unresolved
   water channel, closing the same kind of circulation loop. Flow splits around the rock and the head
-  difference between its two ends drives a loop whose arms are each a few cells wide. On
-  `oslofjorden` the domain velocity maximum — 2.67 m s⁻¹, near uniform over the whole water column —
-  sat on the circulation around a three-cell, one-cell-wide island at i = 83, j = 104-106, and 46 of
-  that bathymetry's 85 land components are interior clusters of 2 to 6 cells, 153 cells in all.
-  Neither `spike_ratio` nor `max_slope_factor` sees them, for the same reason neither sees a narrow
+  difference between its two ends drives a loop whose arms are each a few cells wide. Neither
+  `spike_ratio` nor `max_slope_factor` sees them, for the same reason neither sees a narrow
   passage: the defect is geometry, not depth contrast.
 
   A patch touching the domain edge is kept whatever its size, since land continuing outside the
@@ -115,11 +107,9 @@ across fjords.
   leaves a one-cell channel wherever a strait too narrow to resolve cuts through a peninsula; the two
   basins it joins are usually already connected elsewhere, so it closes a loop, and the barotropic
   head difference around that loop is forced through a cross-section one cell wide and a few metres
-  deep. On `oslofjorden` there were 66 such passages, 23 of them at exactly the `minimum_depth` floor,
-  and one of them — a 2.35 m canal through a peninsula at 10.43°E, 59.09°N — carried a coherent
-  47 m s⁻¹ barotropic jet that collapsed the time step from three minutes to 0.3 s. Neither
-  `spike_ratio` nor `max_slope_factor` touches them, because both bound depth *contrast* and such a
-  cell agrees with its neighbours.
+  deep, which can drive a jet that collapses the time step. Neither `spike_ratio` nor
+  `max_slope_factor` touches them, because both bound depth *contrast* and such a cell agrees with
+  its neighbours.
 
   A passage that is the sole link to a basin is kept, so no water is deleted from the domain.
 - `spike_ratio`: `fill_shallow_spikes` threshold — a sea cell shallower than this fraction of its
@@ -136,13 +126,9 @@ across fjords.
   into a layer its neighbours may not reach at all it can be nearly cut off horizontally too. This
   stage raises the sounding to the face above instead, ending the column one layer higher.
 
-  On `oslofjorden` this was the worst remaining defect and it sat on the *open southern boundary*:
-  soundings of 51.3 m and 54.5 m against a layer spanning 50 to 75 m, floored to fractions of 0.052
-  and 0.179, with one and two lateral neighbours because the columns beside them stop a layer
-  higher. Salinity there ran from 33 to 65 psu and temperature from 5 to 28 °C in four and a half
-  days while the boundary file asked for 33.2 psu and 8.1 °C. Refining `z_faces` does not help —
-  a finer grid gives the seabed more faces to cross, and the count of laterally isolated bottom
-  cells rises rather than falls.
+  On an open boundary such a cell drifts away from the boundary data despite the nudging. Refining
+  `z_faces` does not help — a finer grid gives the seabed more faces to cross, and the count of
+  laterally isolated bottom cells rises rather than falls.
 - `max_slope_factor`: `limit_bottom_slope` limit on the Beckmann–Haidvogel slope parameter
   `r = |d₁ - d₂| / (d₁ + d₂)` between adjacent sea cells. `0.0` disables slope limiting. Despiking
   handles the one-cell artifacts; this bounds what is left, including real topography. Lower is
@@ -150,15 +136,14 @@ across fjords.
   prefer the largest value that keeps the run stable.
 
   It is not free in a fjord. Each steep pair is moved symmetrically, so the deep cell of a trench
-  one or two cells wide is raised once per shallow neighbour: on `oslofjorden_validation` 0.25 took
-  34 m off Vestfjorden at Fl1 and 24 m off the channel at Hm4, where 0.5 takes 8 m and 4 m.
+  one or two cells wide is raised once per shallow neighbour, and a tighter limit takes more depth
+  off such trenches.
 - `preserve_sills`: Run `preserve_sill_depths` after slope limiting, deepening the fewest cells needed
   for every pair of basins the grid resolves to be connected as deep as the native grid connects
   them. `false` disables the stage.
 
   Regridding averages a channel narrower than a cell with its flanks, so the basin behind it
-  exchanges over a sill shallower than the real one. On `oslofjorden_validation` the Svelvik sill,
-  11 m deep and 180 m wide, regridded to 5.6 m. The stage deepens cells only along one path per lost
+  exchanges over a sill shallower than the real one. The stage deepens cells only along one path per lost
   connection and never below the deepest native water in a cell, so it restores the sill without
   deepening the slopes beside it.
 - `depth_caps`: `DepthCap` structures the soundings miss, such as a submerged dam, applied by
@@ -169,8 +154,7 @@ across fjords.
   land. `false` disables the stage, and so does a setup that names no boundary data config.
 
   Where the edge column reaches a level the column inside it does not, the radiation condition
-  reads an immersed face there and stops acting on the boundary face, which then drifts. On a 500 m
-  shelf grid such faces reached 3.7 m/s in a 1.2 m bottom cell, with the interior under 1.5 m/s.
+  reads an immersed face there and stops acting on the boundary face, which then drifts.
 - `geonorge_cache`: Reuse the cached regional raw NetCDF when available.
 - `regrid_cache`: Use NumericalEarth's on-disk bathymetry cache.
 
@@ -659,7 +643,7 @@ function geonorge_raw_filename(config::DybdedataConfig)
     lat1 = replace(string(round(config.latitude[1], digits = 3)), '.' => 'p')
     lat2 = replace(string(round(config.latitude[2], digits = 3)), '.' => 'p')
     contour_suffix = config.include_contours ? "_contour_stride_$(config.contour_stride)" : "_points_only"
-    # Named for the gridding algorithm, so a raw file cached by the inverse-distance one it replaced
-    # is never read back as if it were linear.
+    # Named for the gridding algorithm, so a raw file cached by another one is never read back as
+    # if it were this one.
     return "geonorge_sjokart_bathymetry_$(lon1)_$(lon2)_$(lat1)_$(lat2)_$(Nx)x$(Ny)$(contour_suffix)_linear.nc"
 end

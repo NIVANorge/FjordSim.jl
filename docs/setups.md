@@ -1,7 +1,8 @@
 # Adding a simulation setup
 
 > Read this before writing a new setup or changing an existing one's parameters. The worked setups
-> are in `examples/`; the rationale behind each of their values is in their own comments.
+> are in `examples/`; the rationale behind each of their values is in a short comment beside it and
+> in the setup folder's `README.md`.
 
 ## What a setup is
 
@@ -41,6 +42,10 @@ Two ways to write one:
   The included script's top-level names (`data_root`, `FT`) become the variant's globals too, so
   assign the variant's own after the `include`. `gcp/fjordsim-gcp` uploads every `.jl` file beside
   the config, so the include works on the VM as well.
+
+A setup's own config types and hooks — a wrapper that corrects a prepared file, say — go in
+`<setup>_hooks.jl` beside it, which the setup `include`s (`examples/oslofjorden/oslofjorden_hooks.jl`).
+The suffix is what tells the "Example setups" test that the file is not a setup to load.
 
 Name the file after the fjord, lowercase, the same name `fjord_data_root` gets: `gcp/fjordsim-gcp`
 takes the basename as the fjord whose data and results directories it stages.
@@ -144,6 +149,7 @@ optional smoothing stage off:
 | `minimum_cell_fraction` | `0.0` | snap partial bottom cells; set it to `0.2`, `PartialCellBottom`'s `minimum_fractional_cell_height` |
 | `max_slope_factor` | `0.0` | limit the bottom slope between neighbours |
 | `preserve_sills` | `false` | restore sills the regrid averaged away |
+| `depth_caps` | `DepthCap[]` | structures the soundings miss, such as a submerged dam: `DepthCap(; longitude, latitude, depth)` |
 | `raise_boundary_pockets` | `false` | raise each open-edge cell to no deeper than the cell inside it |
 | `geonorge_cache`, `regrid_cache` | `true`, `true` | reuse intermediate files |
 

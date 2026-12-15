@@ -187,8 +187,11 @@ Advection.materialize_advection(scheme::RiverMouthScheme, grid) =
     RiverMouthScheme(Advection.materialize_advection(scheme.interior, grid),
                      Advection.materialize_advection(scheme.upwind, grid), scheme.zone)
 
-Advection.update_advection!(scheme::RiverMouthScheme, model, tracer) =
-    Advection.update_advection!(scheme.interior, model, tracer)
+Advection.update_adaptive_timestep!(scheme::RiverMouthScheme, model) =
+    Advection.update_adaptive_timestep!(scheme.interior, model)
+
+Advection.update_bounds_preserving_limiter!(scheme::RiverMouthScheme, grid, c) =
+    Advection.update_bounds_preserving_limiter!(scheme.interior, grid, c)
 
 Base.summary(scheme::SurfaceLayerAdvection) =
     string("SurfaceLayerAdvection(top ", scheme.surface_levels, " levels=", summary(scheme.surface),
@@ -216,9 +219,15 @@ Advection.materialize_advection(scheme::SurfaceLayerAdvection, grid) =
                           interior = Advection.materialize_advection(scheme.interior, grid),
                           surface_levels = scheme.surface_levels)
 
-function Advection.update_advection!(scheme::SurfaceLayerAdvection, model, tracer)
-    Advection.update_advection!(scheme.surface, model, tracer)
-    Advection.update_advection!(scheme.interior, model, tracer)
+function Advection.update_adaptive_timestep!(scheme::SurfaceLayerAdvection, model)
+    Advection.update_adaptive_timestep!(scheme.surface, model)
+    Advection.update_adaptive_timestep!(scheme.interior, model)
+    return nothing
+end
+
+function Advection.update_bounds_preserving_limiter!(scheme::SurfaceLayerAdvection, grid, c)
+    Advection.update_bounds_preserving_limiter!(scheme.surface, grid, c)
+    Advection.update_bounds_preserving_limiter!(scheme.interior, grid, c)
     return nothing
 end
 

@@ -40,6 +40,7 @@ using Oceananigans.BoundaryConditions: FluxBoundaryCondition
 using Oceananigans.Fields: AbstractField, location
 using Oceananigans.ImmersedBoundaries: mask_immersed_field!
 using NumericalEarth
+import ClimaSeaIce
 
 # Shared stub configs, fixture factories and the run-tag helper. Included at top level because a
 # @testset body is a `let` scope, where neither `struct` nor `const` may appear.
@@ -473,7 +474,7 @@ end
         underlying = RectilinearGrid(
             CPU();
             size = (16, 8, 6),
-            halo = (4, 4, 4),
+            halo = (5, 5, 5),
             x = (0, 16),
             y = (0, 8),
             z = (-6, 0),
@@ -581,7 +582,7 @@ end
             RectilinearGrid(
                 CPU();
                 size = (16, 8, 6),
-                halo = (4, 4, 4),
+                halo = (5, 5, 5),
                 x = (0, 16),
                 y = (0, 8),
                 z = (-6, 0),
@@ -4109,10 +4110,10 @@ end
         end
     end
 
-    @testset "boundary paging looks one record ahead" begin
+    @testset "boundary paging spans the substeps" begin
         # The split-explicit free surface fills the barotropic halos at substep times up to two
-        # baroclinic steps past the clock, so a boundary series paged for the clock's interpolating
-        # pair alone is read one record past its window near every record.
+        # baroclinic steps past the clock, so a boundary series is paged for every record between
+        # the clock and the last substep.
         mktempdir() do tmp
             window = FjordSim.BoundaryData.BOUNDARY_RECORDS_IN_MEMORY
             longitude, latitude = (10.0, 11.0), (59.0, 60.0)
@@ -4146,16 +4147,17 @@ end
             stored = NCDataset(ds -> Float64.(ds["south_eta"][1, :]), boundary_data_path(boundaries_config))
 
             # Record n is at hour n - 1. Ten seconds before the hour of the window's last record,
-            # the clock's pair is its last two records and the record after the pair is outside it,
-            # so the window moves to start at the pair.
+            # the clock's pair is its last two records, and a substep ten minutes on reads the
+            # record after them, outside the window, so the window moves to start at the clock's pair.
             clock_time = (window - 1) * 3600 - 10.0
-            Oceananigans.OutputReaders.update_field_time_series!(eta, Oceananigans.Units.Time(clock_time))
+            substep_time = clock_time + 600
+            Oceananigans.OutputReaders.update_field_time_series!(
+                eta, Oceananigans.Units.Time(clock_time), Oceananigans.Units.Time(substep_time),
+            )
             @test collect(Oceananigans.OutputReaders.time_indices(eta)) == collect(window-1:2window-2)
             @test interior(eta)[1, 1, 1, :] ≈ stored[window-1:2window-2]
 
-            # A substep ten minutes on reads between records `window` and `window + 1` — from
-            # memory, without paging.
-            substep_time = clock_time + 600
+            # The substep reads between records `window` and `window + 1` from memory.
             fraction = (substep_time - (window - 1) * 3600) / 3600
             expected = stored[window] + fraction * (stored[window+1] - stored[window])
             @test eta[1, 1, 1, Oceananigans.Units.Time(substep_time)] ≈ expected
@@ -5133,21 +5135,9 @@ end
     end
 
     @testset "loop restart clocks" begin
-        rewind_clock! = FjordSim.Simulations.rewind_clock!
-
-        # NumericalEarth's own `reset_clock!(::EarthSystemModel)` cannot be used: its per-component
-        # fallback is `reset!(getproperty(component, :clock))` and `components` includes `sea_ice`, so a
-        # `FreezingLimitedOceanTemperature` — a liquidus and nothing else — makes it throw. That is
-        # why `rewind_clock!` dispatches on having a clock at all.
-        @test_throws Exception Oceananigans.Simulations.reset_clock!(FreezingLimitedOceanTemperature())
-        @test isnothing(rewind_clock!(FreezingLimitedOceanTemperature()))
-        @test isnothing(rewind_clock!(nothing))
-
-        # A component that does have a clock is sent back to zero, state untouched.
-        clock = Oceananigans.TimeSteppers.Clock{Float64}(time = 1234.5, iteration = 42)
-        rewind_clock!(ClockHolder(clock))
-        @test clock.time == 0
-        @test clock.iteration == 0
+        # `restart_loop!` resets clocks with NumericalEarth's `reset_clock!`, which reaches every
+        # component, including a sea-ice component with no clock of its own.
+        @test isnothing(Oceananigans.Simulations.reset_clock!(FreezingLimitedOceanTemperature()))
     end
 
     @testset "penetrating shortwave" begin
@@ -5273,8 +5263,8 @@ end
         @test sea_ice.model.clock isa Oceananigans.TimeSteppers.Clock{Float64}
 
         # Fresh water supercooled after the first step, since supercooling present when the coupled
-        # model initializes is not passed to the ice. Freezing it back to 0 °C must turn all the
-        # released heat into ice and take no salt from the water.
+        # model initializes is not passed to the ice. Freezing it back to its freezing point, which
+        # falls with depth, must turn all the released heat into ice and take no salt from the water.
         coupled = OceanSeaIceModel(ocean, sea_ice)
         set!(ocean.model; T = 1, S = 0)
         time_step!(coupled, 600)
@@ -5286,12 +5276,17 @@ end
 
         ocean_properties = coupled.interfaces.ocean_properties
         phase_transitions = sea_ice.model.phase_transitions
-        released = ocean_properties.reference_density * ocean_properties.heat_capacity * supercooling * 20
+        z = Oceananigans.Grids.znodes(grid, Center())
+        freezing = ClimaSeaIce.SeaIceThermodynamics.melting_temperature.(Ref(phase_transitions.liquidus), 0, z)
+        released = ocean_properties.reference_density * ocean_properties.heat_capacity *
+                   sum((freezing .+ supercooling) .* diff(Oceananigans.Grids.znodes(grid, Face())))
         ice_volume = interior(sea_ice.model.ice_thickness) .* interior(sea_ice.model.ice_concentration)
         expected = released / (phase_transitions.density * phase_transitions.reference_latent_heat)
         @test all(isapprox.(ice_volume, expected; rtol = 0.01))
         @test all(iszero, interior(ocean.model.tracers.S))
-        @test all(iszero, interior(ocean.model.tracers.T))
+        # The ice base is at the surface freezing point, a little above the top cell's, so a small
+        # interface heat flux keeps warming that cell after the freeze.
+        @test all(k -> all(isapprox.(interior(ocean.model.tracers.T)[:, :, k], freezing[k]; atol = 1e-4)), 1:2)
 
         # The sea-ice snapshot writer goes on the sea-ice simulation, which the coupled model steps,
         # and splits its file as Oceananigans names the parts: the first renamed `_part1` at the

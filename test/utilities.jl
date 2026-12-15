@@ -100,12 +100,6 @@ for accessor in (
     @eval FjordSim.Configs.$accessor(config::DelegatingFjord) = FjordSim.Configs.$accessor(config.base)
 end
 
-# A stand-in for a coupled-model component that does have a clock, so `rewind_clock!`'s
-# has-a-clock branch can be exercised without building a model.
-struct ClockHolder{C}
-    clock::C
-end
-
 # A river config the river testsets drive `add_rivers` with, standing in for a real dataset: fixed
 # outlets, and a discharge and values stated per river and record, so a misplaced write is visible.
 # Both matrices are `(river, time)` on the daily axis `river_forcing_times` builds for the window.

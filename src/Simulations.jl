@@ -28,7 +28,7 @@ using Oceananigans: fields
 using Oceananigans: prognostic_state, restore_prognostic_state!
 using Oceananigans.Architectures: architecture, on_architecture
 using Oceananigans.Utils: prettytime, launch!
-using Oceananigans.TimeSteppers: Clock, reset!, update_state!
+using Oceananigans.TimeSteppers: Clock, update_state!
 using Oceananigans.Grids: x_domain, y_domain, node, λnodes, φnodes, znodes, Center, Face
 using Oceananigans.Fields: location
 using Oceananigans.AbstractOperations: @at
@@ -2544,41 +2544,21 @@ function attach_time_stepping!(simulation, config::AdaptiveTimeStep)
 end
 
 """
-    rewind_clock!(component)
-
-Send one coupled-model component's clock back to zero, or do nothing for a component that has no
-clock.
-
-`NumericalEarth`'s own `reset_clock!(::EarthSystemModel)` cannot be used for this. Its per-component
-fallback is `reset!(getproperty(component, :clock))` and `components` includes `sea_ice`, so a
-`FreezingLimitedOceanTemperature` — which is a liquidus and nothing else — makes it throw
-`has no field clock`. Dispatching on whether the component *has* a clock keeps this module free of
-any named component, so a setup that later names a real sea-ice or land model works unchanged, and
-`Val` resolves the question at compile time.
-"""
-rewind_clock!(::Nothing) = nothing
-rewind_clock!(component::Simulation) = rewind_clock!(component.model)
-rewind_clock!(component) = rewind_clock!(component, Val(hasfield(typeof(component), :clock)))
-rewind_clock!(component, ::Val{true}) = reset!(component.clock)
-rewind_clock!(component, ::Val{false}) = nothing
-
-"""
     restart_loop!(simulation, config, loop)
 
 Send `simulation` back to the start of its window for repetition `loop`, keeping the ocean state.
 
-Every clock in the coupled model goes back to zero — the coupled model's own, and each component's,
-found by sweeping its properties rather than naming them. Nothing else is reset: the ocean's
+`NumericalEarth`'s `reset_clock!` sends every clock in the coupled model back to zero — the coupled
+model's own and each component's — and refills the atmosphere. Nothing else is reset: the ocean's
 velocities, tracers, closure fields and free surface carry over. `stop_time` is untouched, and so is
 `simulation.Δt`, so the time-step wizard keeps the step it converged on instead of re-ramping.
 
 Two things then have to be prodded by hand, and both are silent if they are not.
 
-The prescribed atmosphere and radiation hold their `FieldTimeSeries` window, and rewinding a clock
-does not refill it. `time_step!(::EarthSystemModel)` assembles surface fluxes in
-`maybe_prepare_first_time_step!` *before* it steps the atmosphere, so without this the first step of
-each loop would be forced by the end of the previous one — which is why `NumericalEarth`'s own
-`reset_clock!` ends with an `update_state!` on the atmosphere.
+The prescribed radiation holds its `FieldTimeSeries` window, and rewinding a clock does not refill
+it. `time_step!(::EarthSystemModel)` assembles surface fluxes in `maybe_prepare_first_time_step!`
+*before* it steps the components, so without this the first step of each loop would be forced by the
+end of the previous one.
 
 And the ocean is a `Simulation` of its own, which `run!` never touches: `run!` clears `initialized`
 on the coupled simulation only, so `time_step!(ocean_sim)` would skip `initialize!` and the fresh
@@ -2590,12 +2570,7 @@ That is both harmless and right: `G⁻` refers to a step taken under forcing a y
 function restart_loop!(simulation, config::AbstractRunConfig, loop)
     model = simulation.model
 
-    rewind_clock!(model)
-    for name in propertynames(model)
-        rewind_clock!(getproperty(model, name))
-    end
-
-    update_state!(model.atmosphere)
+    Oceananigans.Simulations.reset_clock!(model)
     update_state!(model.radiation)
 
     model.ocean.initialized = false
@@ -2644,7 +2619,10 @@ function assemble_simulation(run::AbstractRunConfig, config)
     validate_callbacks(run)
     validate_model_inputs(config, run)
 
-    grid = simulation_grid(grid_config(config), bathymetry_file, run_architecture(run))
+    grid = simulation_grid(
+        grid_config(config), bathymetry_file, run_architecture(run);
+        open_edges = open_edges(boundary_data_config(config)),
+    )
 
     # The one place a results directory is created. `coupled_model` is about assembling a model, and
     # `NetCDFWriter` only creates the `dir` keyword it is not given.

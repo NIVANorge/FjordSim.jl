@@ -4174,6 +4174,45 @@ end
         end
     end
 
+    @testset "forcing and river paging spans the substeps" begin
+        # Daily records: a step ten seconds before the second record, whose substeps end ten minutes
+        # after it, reads all three.
+        clock_time, substep_time = 86400 - 10.0, 86400 + 600.0
+        span(fts) = Oceananigans.OutputReaders.update_field_time_series!(
+            fts, Oceananigans.Units.Time(clock_time), Oceananigans.Units.Time(substep_time),
+        )
+
+        mktempdir() do tmp
+            (; grid) = immersed_test_grid(joinpath(tmp, "bathymetry.nc"); size = (2, 3, 2))
+            path = write_prepared_forcing(
+                joinpath(tmp, "forcing.nc");
+                size = (2, 3, 2),
+                dates = [DateTime(2020, 1, day, 12) for day = 1:3],
+                value = (name, index) -> Float32(index),
+            )
+            fts = forcing_from_file(; grid, filepath = path, tracers = (:T,)).T.fts_value
+            span(fts)
+            @test collect(Oceananigans.OutputReaders.time_indices(fts)) == [1, 2, 3]
+            @test fts[1, 1, 1, Oceananigans.Units.Time(substep_time)] ≈ 2 + 600 / 86400
+        end
+
+        mktempdir() do tmp
+            (; grid) = land_column_test_grid(joinpath(tmp, "bathymetry.nc"))
+            longitudes = Array(Oceananigans.Grids.λnodes(grid, Center()))
+            latitudes = Array(Oceananigans.Grids.φnodes(grid, Center()))
+            start = DateTime(2020, 1, 1)
+            location = FjordSim.Rivers.RiverLocation(7, "test river", longitudes[2], latitudes[2])
+            rivers = StubRivers(
+                tmp, "rivers.nc", [location], [10.0 20.0 30.0],
+                Dict("T" => Float32[3 5 7], "S" => Float32[0 0 0]); maximum_inflow_velocity = Inf,
+            )
+            place_rivers(grid, rivers; coverage = (start, start + Day(2)))
+            fts = FjordSim.Rivers.river_field_series(grid, river_forcing_path(rivers), "T", start)
+            span(fts)
+            @test collect(Oceananigans.OutputReaders.time_indices(fts)) == [1, 2, 3]
+        end
+    end
+
     @testset "open ocean round-trip" begin
         # A domain open on all four sides, through the real regrid-and-write path: one file with four
         # sides in it, which is what the layout was built for — variables named per side, all six

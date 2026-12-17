@@ -94,7 +94,8 @@ time-dependent dataset's config — forcing, rivers, boundaries, atmosphere — 
 ## 3. Grids (`src/Grids.jl`)
 
 Two hooks: `domain_grid` (bare geometry, for the prepare steps, which run before the bathymetry file
-exists) and `simulation_grid` (with the bathymetry immersed). They are FjordSim generics, not methods
+exists) and `simulation_grid` (with the bathymetry immersed, and `Open` on the lateral edges
+`build_simulation` passes it from the boundary data config). They are FjordSim generics, not methods
 on `LatitudeLongitudeGrid`/`ImmersedBoundaryGrid`, and not named `target_grid`, which is a parameter
 name throughout the pipelines. The loader still accepts bathymetry files with positive depths or
 swapped axes.
@@ -410,7 +411,8 @@ Per open edge, four groups, each a generic function with one method per `Val{edg
 
 `NormalRadiation` is Orlanski with Marchesiello nudging.
 
-- **Oceananigans must be 0.110.15 or later** (PR #5351). There is no `[compat]` entry for it.
+- **Each open edge is an `Open` side of the grid**: Oceananigans accepts these schemes only there, so
+  `build_simulation` passes the boundary data config's `open_edges` to `simulation_grid`.
 - **`η` is not stated here**: Oceananigans pairs a Chapman condition onto every side with a
   gravity-wave `U`/`V` condition, and naming `U`/`V` switches substepping to `LocalHaloFilling`.
 - **Edges merge as different leaves of one nested tuple.** A corner cell is written by two edges'
@@ -459,7 +461,8 @@ on a CPU copy of the grid).
 - **Vertical faces are always `interior`'s.**
 - **A bounded `WENO` interior gets its own fluxes**: Oceananigans limits a bounded WENO only in that
   scheme's own `div_Uc`, so `interior_flux_*` repeats its face fluxes with the limiter, and
-  `update_advection!` is forwarded so the limiter is filled each step.
+  `update_bounds_preserving_limiter!` and `update_adaptive_timestep!` are forwarded so the limiter
+  is filled each step.
 - **Built at model build time**: the setup's `RiverMouthAdvection` becomes a `RiverMouthScheme` in
   `model_tracer_advection`, called from `coupled_model` like `model_closure`. The zone is a 2D field
   of ones and zeros with filled halos.
@@ -474,7 +477,7 @@ One scheme, `surface`, on every face of the top `surface_levels` cells, another,
   `k > Nz − surface_levels`, sorts all three. A column no deeper than the layer is `surface`'s from
   top to bottom.
 - **Same face fluxes as `RiverMouthAdvection`**: one flux per face from `_advective_tracer_flux_x/y/z`,
-  a bounded `WENO` through `interior_flux_*`, `update_advection!` forwarded to both schemes. Both are
+  a bounded `WENO` through `interior_flux_*`, the same two hooks forwarded to both schemes. Both are
   evaluated on every face (`ifelse`).
 - It is a scheme, not a config: `model_tracer_advection` passes it through, or `RiverMouthAdvection`
   wraps it as `interior`.
@@ -588,10 +591,8 @@ file is already on the model grid, so this is a read and a type conversion, not 
 `loops` replays the window with the state carried over (a spin-up), one output file per loop.
 `restart_loop!` resets every clock and nothing else, and:
 
-- **does not use NumericalEarth's `reset_clock!`**, which reads `sea_ice.clock`;
-  `rewind_clock!` dispatches on `hasfield(…, :clock)`, and the "loop restart clocks" testset asserts
-  the upstream method still throws;
-- **calls `update_state!` on the atmosphere and radiation**;
+- **uses NumericalEarth's `reset_clock!`**, which also refills the atmosphere;
+- **calls `update_state!` on the radiation**;
 - **clears `ocean_sim.initialized`**, so the new writer writes its `t = 0` record;
 - **replaces each writer and closes the old one.**
 
@@ -694,10 +695,6 @@ built after `__init__` has filled `DybdedataConfig`'s scratch `raw_directory`. H
 - During a run `stdout` is a `Pipe`, so `displaysize` is 24x80.
 
 ## 20. Top-level (`src/FjordSim.jl`)
-
-**It overrides one NumericalEarth method**, `update_net_ocean_fluxes!` on `NoSeaIceInterfaceModel`,
-with a copy of upstream's body that types its zero fluxes. The copy warns at precompile when
-NumericalEarth is not the version it was written against; delete it once upstream types those zeros.
 
 `main` is **not exported**, and the `@main` is bare and comes *after* the definition: Julia runs
 `Main.main` after any script where it resolves to an entry point, and `@main function main(args) … end`

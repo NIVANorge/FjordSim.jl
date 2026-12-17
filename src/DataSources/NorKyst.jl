@@ -54,6 +54,8 @@ const NORKYST_VARIABLE_NAMES = Dict(
 const NORKYST_REQUEST_INTERVAL_SECONDS = 0.5
 const NORKYST_OPEN_REQUESTS = 3
 const NORKYST_NEXT_REQUEST = Ref(0.0)
+# A record's land moves only where the top level dries at low tide; a garbage read misses most of it.
+const LAND_MASK_TOLERANCE = 0.01
 
 # Scalar NorKyst variable whose `proj4` attribute defines the projected X/Y coordinates.
 const NORKYST_PROJECTION_VARIABLE = "projection_stere"
@@ -219,11 +221,16 @@ end
 
 """
     read_remote(variable, indices, source)
+    read_remote(process, variable, indices, source)
 
-The `indices` of `variable` from the OPeNDAP dataset `source`, paced and retried.
+The `indices` of `variable` from the OPeNDAP dataset `source`, paced and retried. With `process`,
+the result of `process(data)`; it runs inside the retry, so a check that throws there reads again.
 """
-read_remote(variable, indices, source) =
-    with_retries(() -> paced(() -> variable[indices...], 1), "$(name(variable)) in $(path(source))")
+read_remote(variable, indices, source) = read_remote(identity, variable, indices, source)
+read_remote(process, variable, indices, source) = with_retries(
+    () -> process(paced(() -> variable[indices...], 1)),
+    "$(name(variable)) in $(path(source))",
+)
 
 """
     paced(body, requests)
@@ -443,13 +450,42 @@ function apply_spatial_mask(data, variable, subset::NorKystSubset)
     return masked_data
 end
 
+"""
+    check_land_mask(data, reference, time_axis, label)
+
+Throw unless every record of `data` along `time_axis` has its NaN cells, land and below the bottom,
+where `reference` has them, to within `LAND_MASK_TOLERANCE` of its cells. During an outage THREDDS
+can answer a read without an error but with garbage, values on land or zeros everywhere; the throw
+makes `read_remote` read it again.
+"""
+function check_land_mask(data, reference, time_axis, label)
+    land = isnan.(reference)
+    for record in axes(data, time_axis)
+        moved = count(isnan.(selectdim(data, time_axis, record)) .!= land)
+        moved > LAND_MASK_TOLERANCE * length(land) && error(
+            "$label: record $record has land in $moved cells other than the reference record's, " *
+            "so the read returned garbage.",
+        )
+    end
+
+    return nothing
+end
+
 function write_parameter_chunk!(output, source, name, subset::NorKystSubset, time_start)
     variable = source[name]
     input_indices = variable_indices(variable, subset.ranges)
-    data = concrete_float_data(read_remote(variable, input_indices, source))
-    data = apply_spatial_mask(data, variable, subset)
-
+    time_axis = findfirst(==(time_dimension(source)), dimnames(variable))
     output_variable = output[name]
+    # Every record is checked against the file's first: the one written already, or else the read's own.
+    first_written = time_start == 1 ? nothing :
+        coalesce.(output_variable[ntuple(i -> i == time_axis ? 1 : (:), ndims(output_variable))...], NaN)
+    data = read_remote(variable, input_indices, source) do raw
+        masked = apply_spatial_mask(concrete_float_data(raw), variable, subset)
+        reference = something(first_written, selectdim(masked, time_axis, 1))
+        check_land_mask(masked, reference, time_axis, "$name in $(path(source))")
+        return masked
+    end
+
     output_indices = ntuple(ndims(output_variable)) do i
         dimension = dimnames(output_variable)[i]
         if dimension == time_dimension(source)
@@ -460,7 +496,7 @@ function write_parameter_chunk!(output, source, name, subset::NorKystSubset, tim
     end
 
     output_variable[output_indices...] = data
-    return size(data, findfirst(==(time_dimension(source)), dimnames(variable)))
+    return size(data, time_axis)
 end
 
 function write_time_dependent_coordinates!(output, source, subset::NorKystSubset, time_start)

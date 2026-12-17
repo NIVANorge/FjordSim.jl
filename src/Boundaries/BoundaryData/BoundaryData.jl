@@ -23,10 +23,8 @@ export download_boundary_data,
     TopazBoundaryDataConfig
 
 using Oceananigans
-using Oceananigans.Units: Time
-using Oceananigans.Architectures: architecture, on_architecture
-using Oceananigans.OutputReaders: Cyclical, AbstractInMemoryBackend, FlavorOfFTS, time_indices,
-    cpu_interpolating_time_indices
+using Oceananigans.Architectures: on_architecture
+using Oceananigans.OutputReaders: Cyclical, AbstractInMemoryBackend, FlavorOfFTS, time_indices
 using Oceananigans: fill_halo_regions!, interior
 using Oceananigans.Grids: x_domain, y_domain
 using Dates: DateTime, Hour
@@ -695,8 +693,7 @@ unprefixed_boundary_name(name, edge) = replace(String(name), string(edge, "_") =
     BoundaryBackend
 
 `FieldTimeSeries` backend for the prepared boundary file: `BOUNDARY_RECORDS_IN_MEMORY` time indices
-in memory, streamed from NetCDF like `NetCDFBackend`, and paged one record ahead of the clock — see
-`update_field_time_series!` below.
+in memory, streamed from NetCDF like `NetCDFBackend`.
 
 The window is long because paging stops the run: the model waits while every boundary series of every
 edge reads its page.
@@ -718,40 +715,8 @@ Base.summary(backend::BoundaryBackend) = string("BoundaryBackend(", backend.star
 const BoundaryFTS = FlavorOfFTS{<:Any,<:Any,<:Any,<:Any,<:BoundaryBackend}
 
 # A day of hourly records, so the series page about once a simulated day; or every record of a
-# shorter file. The window must hold the interpolating pair plus the record after it.
+# shorter file. The window must hold every record one baroclinic step's barotropic substeps span.
 const BOUNDARY_RECORDS_IN_MEMORY = 24
-
-"""
-    update_field_time_series!(fts::BoundaryFTS, time::Time)
-
-Page a boundary series so that its window holds the interpolating pair at `time` *and the record
-after it*, starting the window at the pair.
-
-Oceananigans pages a series to hold the pair at the model clock, but since 0.113 the split-explicit
-free surface fills the barotropic halos — where the Flather condition reads `eta`, `ubar` and `vbar`
-— at each substep's own time, `clock.time + (substep - 1) Δτ`, which runs up to about two baroclinic
-steps past the clock. A step that starts just before a record therefore reads the record after the
-pair, and `memory_index` sends that index past the end of a window that only holds the pair: an
-out-of-bounds read on the GPU. The look-ahead record covers the substeps as long as two baroclinic
-steps are shorter than one boundary record.
-
-Only the `Time` method looks ahead. The integer one, which `fts[n]` calls for every record in the
-window — `fill_halo_regions!` among others — must accept the window's last record as it is, or
-paging would recurse.
-"""
-function Oceananigans.OutputReaders.update_field_time_series!(fts::BoundaryFTS, time_index::Time)
-    indices = cpu_interpolating_time_indices(architecture(fts), fts.times, fts.time_indexing, time_index.time)
-    n₁ = indices.first_index
-    n₂ = indices.second_index
-    ahead = mod1(n₂ + 1, length(fts.times))
-    in_memory = time_indices(fts)
-    n₁ ∈ in_memory && n₂ ∈ in_memory && ahead ∈ in_memory && return nothing
-
-    fts.backend = new_backend(fts.backend, n₁, length(fts.backend))
-    set!(fts)
-
-    return nothing
-end
 
 """
     load_boundary_data(; path, variable_name, series_size, time_indices_in_memory)

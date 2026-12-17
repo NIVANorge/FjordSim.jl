@@ -11,9 +11,10 @@ grid.
 # Methods a subtype provides
 - `domain_grid(config, architecture)`: the bare grid, with no bathymetry. Required. Every
   `prepare_*` pipeline builds its target geometry with this.
-- `simulation_grid(config, bathymetry_file, architecture)`: the grid the simulation runs on, with
-  the processed bathymetry immersed into it. Required. `build_simulation` and every step that
-  regrids onto the model grid read it back through this.
+- `simulation_grid(config, bathymetry_file, architecture; open_edges)`: the grid the simulation
+  runs on, with the processed bathymetry immersed into it and `Open` on the lateral `open_edges`.
+  Required. `build_simulation` and every step that regrids onto the model grid read it back through
+  this.
 
 Both name a *role* rather than a result type, so a config describing a rectilinear, single-column
 or curvilinear grid can implement them, the return type being the subtype's.
@@ -683,7 +684,7 @@ struct SingleColumn <: AbstractGridConfig
 end
 
 Grids.domain_grid(config::SingleColumn, architecture) = ...      # new behavior
-Grids.simulation_grid(config::SingleColumn, file, architecture) = ...
+Grids.simulation_grid(config::SingleColumn, file, architecture; open_edges = Symbol[]) = ...
 ```
 """
 Base.@kwdef mutable struct FjordConfig{

@@ -600,8 +600,8 @@ want a hook here.
 function river_forcing_times(coverage)
     first_date, last_date = coverage
     dates = collect(first_date:RIVER_TIME_SPACING:last_date)
-    # Extend until the axis reaches past the window's end, and to at least two records: the reader
-    # keeps two time indices in memory, so a single-record axis reads past the end of the file.
+    # Extend until the axis reaches past the window's end, and to at least two records, so the
+    # reader has two to interpolate between.
     while last(dates) < last_date || length(dates) < 2
         push!(dates, last(dates) + RIVER_TIME_SPACING)
     end
@@ -715,7 +715,7 @@ end
 """
     RiverBackend
 
-`FieldTimeSeries` backend for a river file: two time indices in memory, streamed from NetCDF,
+`FieldTimeSeries` backend for a river file: a window of time indices in memory, streamed from NetCDF,
 exactly like `NetCDFBackend`. A separate type because a river variable is `(Nx, Ny, time)` where a
 forcing variable is `(Nx, Ny, Nz, time)`, the same reason `BoundaryBackend` is one.
 """
@@ -776,11 +776,13 @@ end
     river_field_series(grid, path, name, reference_date)
 
 The river variable `name` of the file at `path` as a `(Center, Center, Nothing)` `FieldTimeSeries`
-on `grid`, two records in memory, indexed `Cyclical()` like every FjordSim reader.
+on `grid`, three records in memory (a step whose barotropic substeps cross a record reads
+the record before, it and the one after), indexed `Cyclical()` like every FjordSim reader.
 """
 function river_field_series(grid, path, name, reference_date)
-    backend = RiverBackend(2)
-    time_indices_in_memory = (1, length(backend))
+    record_count = NCDataset(ds -> ds.dim["time"], path)
+    backend = RiverBackend(min(3, record_count))
+    time_indices_in_memory = Tuple(1:length(backend))
     data, times = load_river_data(; path, variable_name = name, time_indices_in_memory, reference_date)
 
     fts = FieldTimeSeries{Center,Center,Nothing}(

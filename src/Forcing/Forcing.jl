@@ -206,7 +206,7 @@ end
 """
 Return a custom ForcingFromFile forcing, which is a structure keeping 2 FieldTimeSeries
 with forcing values and forcing 'lambdas'.
-By default both FieldTimeSeries keep only 2 times indices in memory.
+Both FieldTimeSeries keep `time_indices_in_memory` in memory.
 """
 function forcing_get_tuple(
     filepath,
@@ -274,13 +274,15 @@ function forcing_from_file(; grid, filepath, tracers, reference_date = nothing)
         grid.underlying_grid.Nz == ds.dim["Nz"] ||
         throw(DimensionMismatch("forcing file dimensions not equal to grid dimensions"))
     forcing_variables_names = (map(String, tracers) ∪ ("u", "v")) ∩ keys(ds)
+    record_count = ds.dim["time"]
     close(ds)
 
     field_names = oceananigans_field_names(forcing_variables_names)
     locations = data_locations(forcing_variables_names)
 
-    backend = NetCDFBackend(2)
-    time_indices_in_memory = (1, length(backend))
+    # A step whose barotropic substeps cross a record reads the record before, it and the one after.
+    backend = NetCDFBackend(min(3, record_count))
+    time_indices_in_memory = Tuple(1:length(backend))
     result = mapreduce(
         variable_name -> forcing_get_tuple(
             filepath,

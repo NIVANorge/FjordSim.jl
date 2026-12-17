@@ -8,7 +8,7 @@ using NCDatasets
 
 import Oceananigans.ImmersedBoundaries: ImmersedBoundaryGrid
 import Oceananigans: LatitudeLongitudeGrid
-using Oceananigans.Grids: x_domain, y_domain
+using Oceananigans.Grids: x_domain, y_domain, TwoSided, Open, Closed
 using ..Utils: compute_faces
 using ..Configs: AbstractGridConfig, AbstractBoundaryDataConfig
 
@@ -27,10 +27,12 @@ single-column or curvilinear grid can implement it.
 function domain_grid end
 
 """
-    simulation_grid(config::AbstractGridConfig, bathymetry_file, architecture)
+    simulation_grid(config::AbstractGridConfig, bathymetry_file, architecture; open_edges = Symbol[])
 
 The grid the simulation runs on: `domain_grid`'s geometry with the processed bathymetry immersed
-into it.
+into it, `Open` on the lateral edges named in `open_edges` and closed on the others. Oceananigans
+accepts open-boundary conditions only on an `Open` side. The prepare steps leave `open_edges` empty,
+since they read only the grid's coordinates, which an `Open` side does not change.
 
 Separate from `domain_grid` because the two are needed at different moments and from different
 inputs — the prepare steps have no bathymetry file yet, while `build_simulation` must read back the
@@ -139,12 +141,23 @@ The `LatitudeLongitudeGrid` an `EvenGrid` describes.
 domain_grid(config::EvenGrid, architecture) = LatitudeLongitudeGrid(architecture, config)
 
 """
-    simulation_grid(config::EvenGrid, bathymetry_file, architecture)
+    simulation_grid(config::EvenGrid, bathymetry_file, architecture; open_edges = Symbol[])
 
 The `ImmersedBoundaryGrid` an `EvenGrid` runs on.
 """
-simulation_grid(config::EvenGrid, bathymetry_file, architecture) =
-    ImmersedBoundaryGrid(bathymetry_file, architecture, config.halo, config.float_type)
+simulation_grid(config::EvenGrid, bathymetry_file, architecture; open_edges = Symbol[]) =
+    ImmersedBoundaryGrid(bathymetry_file, architecture, config.halo, config.float_type, lateral_topology(open_edges))
+
+"""
+    lateral_topology(edges)
+
+The `(x, y, z)` topology of a domain open on the lateral `edges` and closed on its other sides, the
+bottom and the top included.
+"""
+function lateral_topology(edges)
+    side(edge) = edge in lateral_edges(edges) ? Open : Closed
+    return (TwoSided{side(:west), side(:east)}, TwoSided{side(:south), side(:north)}, Bounded)
+end
 
 function LatitudeLongitudeGrid(architecture, config::EvenGrid)
     return LatitudeLongitudeGrid(
@@ -158,10 +171,11 @@ function LatitudeLongitudeGrid(architecture, config::EvenGrid)
 end
 
 """
-        ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceananigans.defaults.FloatType)
+        ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceananigans.defaults.FloatType,
+                             topology = (Bounded, Bounded, Bounded))
 
-Construct an immersed-boundary `LatitudeLongitudeGrid` with float type `FT` from a bathymetry NetCDF
-file.
+Construct an immersed-boundary `LatitudeLongitudeGrid` with float type `FT` and `topology` from a
+bathymetry NetCDF file.
 
 The preferred input file layout is:
 
@@ -199,7 +213,9 @@ In short, new files should be written as `lon`, `lat`, `z_faces`, and
 `h(lon, lat)` using bottom height, while older files with swapped horizontal
 axis vectors or positive depth values are still supported.
 """
-function ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceananigans.defaults.FloatType)
+function ImmersedBoundaryGrid(
+    filepath::String, architecture, halo, FT = Oceananigans.defaults.FloatType, topology = (Bounded, Bounded, Bounded),
+)
     ds = NCDataset(filepath)
     z_faces = ds["z_faces"][:]
     bottom_height = ds["h"][:, :]
@@ -228,7 +244,7 @@ function ImmersedBoundaryGrid(filepath::String, architecture, halo, FT = Oceanan
     # Size should be for grid centers,
     # but z, latitude and langitude should be for faces
     underlying_grid =
-        LatitudeLongitudeGrid(architecture, FT; size=(Nx, Ny, Nz - 1), halo=halo, z=z_faces, latitude, longitude)
+        LatitudeLongitudeGrid(architecture, FT; size=(Nx, Ny, Nz - 1), halo=halo, z=z_faces, latitude, longitude, topology)
     bathymetry = Field{Center,Center,Nothing}(underlying_grid)
     set!(bathymetry, coalesce.(bottom_height, 0.0))
     fill_halo_regions!(bathymetry)

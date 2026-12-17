@@ -43,7 +43,7 @@ Grid — `AbstractGridConfig`:
 | Hook | Required |
 |---|---|
 | `domain_grid(config, architecture)` → the bare grid, no bathymetry | yes |
-| `simulation_grid(config, bathymetry_file, architecture)` → the grid the simulation runs on | yes |
+| `simulation_grid(config, bathymetry_file, architecture; open_edges)` → the grid the simulation runs on, `Open` on `open_edges` | yes |
 
 Both are declared in `Grids`, which is included before every pipeline, since `Bathymetry`,
 `Atmospheres`, `Forcing`, `Rivers` and `BoundaryData` all call `domain_grid`. Neither names a result type, so a grid that is not a

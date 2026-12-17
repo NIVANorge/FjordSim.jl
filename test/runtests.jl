@@ -4213,6 +4213,40 @@ end
         end
     end
 
+    @testset "NorKyst reads keep the land mask" begin
+        NorKyst = FjordSim.NorKyst
+        mktempdir() do tmp
+            longitude, latitude = (10.0, 11.0), (59.0, 60.0)
+            dates = [DateTime(2020, 1, 1) + Hour(hour) for hour = 0:3]
+            source_path = write_hourly_source_stub(
+                joinpath(tmp, "source.nc"); dates, longitude, latitude, source_size = (20, 10),
+            )
+            # Land along the first X row, at every depth and time.
+            NCDataset(ds -> ds["salinity"][1, :, :, :] = fill(NaN32, 10, 3, 4), source_path, "a")
+
+            # A month of two files: the second is checked against the first record written.
+            NCDataset(source_path) do source
+                subset = NorKyst.subset_ranges(source, longitude, latitude, ["salinity"])
+                output = NorKyst.define_output_file(joinpath(tmp, "month.nc"), source, subset, 8)
+                @test NorKyst.write_parameter_chunk!(output, source, "salinity", subset, 1) == 4
+                @test NorKyst.write_parameter_chunk!(output, source, "salinity", subset, 5) == 4
+                @test all(isnan, coalesce.(output["salinity"][1, :, :, :], NaN))
+                close(output)
+            end
+
+            # A garbage read, land filled in one record or zeros everywhere, fails the check; the
+            # tide drying a few cells does not.
+            good = coalesce.(NCDataset(ds -> ds["salinity"][:, :, :, :], source_path), NaN)
+            check(data) = NorKyst.check_land_mask(data, good[:, :, :, 1], 4, "salinity")
+            @test isnothing(check(good))
+            dried = copy(good); dried[2, 1, 1, 3] = NaN
+            @test isnothing(check(dried))
+            filled = copy(good); filled[1, :, :, 3] .= 30
+            @test_throws "returned garbage" check(filled)
+            @test_throws "returned garbage" check(zeros(size(good)))
+        end
+    end
+
     @testset "open ocean round-trip" begin
         # A domain open on all four sides, through the real regrid-and-write path: one file with four
         # sides in it, which is what the layout was built for — variables named per side, all six

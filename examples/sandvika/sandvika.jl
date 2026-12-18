@@ -1,7 +1,8 @@
 # Sandvika: the inner Oslofjord west of Fornebu (10.45-10.62°E, 59.82-59.91°N) on 50 m cells, with
 # Sandvikfjorden, Holmenfjorden, Bærumsbassenget and the northern end of Vestfjorden. A NorKyst-800m
 # initial state, hourly NorKyst-800m data on the open southern and eastern edges, NVE rivers, NORA3
-# atmosphere, run from 1 January 2024 to 1 October 2025.
+# atmosphere, run from 1 January 2024 to 1 October 2025. Its own callback type is in
+# `sandvika_hooks.jl` beside it.
 #
 # # Preparing and running it locally
 #
@@ -35,8 +36,8 @@
 # # What follows `examples/oslofjorden/oslofjorden.jl`, and what does not
 #
 # The physics is `oslofjorden.jl`'s, scaled to this grid: bounded WENO for salinity, CATKE's
-# `minimum_tke` at 7e-7, the biharmonic tracer diffusivity κ at 0, and 5.06 m levels below 41 m.
-# Each is argued beside its value. The boundary tide correction does not carry over: it is fitted
+# `minimum_tke` at 7e-7, the biharmonic tracer diffusivity κ at 0, 5.06 m levels below 41 m, and
+# the downslope flow. Each is argued beside its value. The boundary tide correction does not carry over: it is fitted
 # to the Norkyst-v3 hindcast at Viker, while this box reads the operational NorKyst-800m and holds
 # no tide gauge.
 
@@ -48,6 +49,8 @@ using NumericalEarth: FreezingLimitedOceanTemperature
 using FjordSim.Observations: VannmiljoObservations
 using FjordSim.Validation: ValidationConfig
 using Dates: DateTime, Day, Month, Second
+
+include("sandvika_hooks.jl")
 
 data_root = fjord_data_root("sandvika")
 FT = Float32
@@ -67,7 +70,7 @@ z_faces = vcat(
 
 FjordConfig(
     grid_config = EvenGrid(
-        # 0.000895° by 0.00045°: 50 m by 50 m at 59.87°N, 0.26 times Oslofjord's 193 m. Every
+        # 0.000895° by 0.00045°: 50 m by 50 m at 59.87°N, 0.31 times Oslofjord's 160 m. Every
         # coefficient below that depends on grid spacing (Δx² or Δx⁴) is scaled from `oslofjorden.jl`
         # by that factor, not copied.
         size      = (190, 200, length(z_faces) - 1),
@@ -176,20 +179,20 @@ FjordConfig(
                 # too deep. Cells 2-3 m deep overheat at this floor, which `minimum_depth = 5.0`
                 # keeps out of this box. See `examples/oslofjorden/README.md`.
                 CATKEVerticalDiffusivity(FT; minimum_tke = 7e-7),
-                # Oslofjord's ν = 9.4e3 m⁴ s⁻¹ scaled by (50/193)⁴. That keeps the same damping
+                # Oslofjord's ν = 9.4e3 m⁴ s⁻¹ scaled by (50/160)⁴. That keeps the same damping
                 # times, about 72 min for the 2Δx mode. The explicit limit Δt ≤ Δx⁴/32ν₄ is
-                # 4600 s.
+                # 2200 s.
                 #
                 # κ is 0, as in `examples/oslofjorden/oslofjorden.jl`: a nonzero biharmonic κ
                 # overshoots at fronts and leaves wet cells below 0 g/kg.
-                HorizontalScalarBiharmonicDiffusivity(FT; ν = 42, κ = 0),
+                HorizontalScalarBiharmonicDiffusivity(FT; ν = 90, κ = 0),
             ),
-            # 8 cells, 400 m, against Oslofjord's 20 cells (3.9 km).
+            # 8 cells, 400 m, against Oslofjord's 20 cells (3.2 km).
             width_cells = 8,
-            # Oslofjord's 20 and 10 scaled by (50/193)², which keeps its damping time per cell.
-            # Explicit-diffusion stability Δt ≤ Δx²/4ν is then about 480 s.
-            viscosity   = 1.3,
-            diffusivity = 0.7,
+            # Oslofjord's 20 and 10 scaled by (50/160)², which keeps its damping time per cell.
+            # Explicit-diffusion stability Δt ≤ Δx²/4ν is then about 320 s.
+            viscosity   = 2.0,
+            diffusivity = 1.0,
         ),
         # Salinity bounded, as in `examples/oslofjorden/oslofjorden.jl`. Plain WENO drove
         # salinity below TEOS10's -32 psu floor beside a large river entering shallow
@@ -251,7 +254,15 @@ FjordConfig(
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
-        callbacks = (ProgressCallback(name = :progress, interval = 1hour, report = progress),),
+        callbacks = (
+            ProgressCallback(name = :progress, interval = 1hour, report = progress),
+            # Dense water off a step goes down the slope to its own level, as on `oslofjorden.jl`,
+            # rather than overturning the deeper column beside it, on the slopes into
+            # Bærumsbassenget and Holmenfjorden. CATKE's state is recomputed after it.
+            DownslopeFlowWithStateUpdate(
+                DownslopeFlow(name = :downslope, tracers = (:T, :S), friction_timescale = 1000),
+            ),
+        ),
         # The advective CFL limits Δt here, not `max_time_step`: about 15 s at 1 m/s on 50 m cells.
         time_stepping = AdaptiveTimeStep(
             initial_time_step    = 1second,

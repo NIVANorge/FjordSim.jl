@@ -30,6 +30,8 @@ Two ways to write one:
 - **From scratch**, or by copying the example closest to the new domain:
   `examples/oslofjorden/oslofjorden.jl` (inner fjord, open southern edge),
   `examples/drammensfjorden/drammensfjorden.jl` (a small sub-domain on 99 m cells),
+  `examples/sandvika/sandvika.jl` (an inner-fjord sub-domain on 50 m cells, open southern and
+  eastern edges),
   `examples/lista/lista.jl` (open coast, three open edges), `examples/moro/moro.jl` (coast, shelf
   and continental slope, open western and northern edges), `examples/roho/roho.jl` (coast and
   sill fjords, open western, southern and northern edges), `examples/mjosa/mjosa.jl` (a closed

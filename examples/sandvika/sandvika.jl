@@ -128,15 +128,21 @@ FjordConfig(
         plot_file   = "rivers_nve.png",
         start_date  = start_date,
         stop_date   = stop_date,
-        # Mouths are discovered from NVE's ELVIS network and REGINE catchments, Sandvikselva and
-        # Lysakerelva among them. The log of `add_rivers` lists what it found.
+        # Mouths are discovered from NVE's ELVIS network and REGINE catchments. Sandvikselva is the
+        # only one this size in the box; Lysakerelva's mouth is east of it.
         minimum_discharge = 0.5,
         # The vertical Courant bound on the 1 m top cell, as on `oslofjorden`: 1 mm/s is
         # w·Δt/Δz = 0.18 at the 3-minute `max_time_step`. A 50 m column then takes 2.5 m³/s, so
         # the larger rivers spread over several columns; the log of `add_rivers` states how many.
         maximum_inflow_velocity = 1.0e-3,
-        # None yet: every river runs on its REGINE natural normal.
-        outlets = NVERiver[],
+        # Sandvikselva's gauge, as in `oslofjorden.jl`. `add_rivers` needs at least one
+        # temperature record.
+        outlets = [
+            NVERiver(
+                vassdragsnr = "008.A2", name = "Sandvikselva",
+                discharge_station = "8.2.0", temperature_station = "8.2.0",
+            ),
+        ],
     ),
     boundary_data_config = NorKystBoundaryDataConfig(
         data_root        = data_root,
@@ -196,7 +202,7 @@ FjordConfig(
         ),
         # Salinity bounded, as in `examples/oslofjorden/oslofjorden.jl`. Plain WENO drove
         # salinity below TEOS10's -32 psu floor beside a large river entering shallow
-        # columns, and Sandvikselva and Lysakerelva enter shallow bays. A NamedTuple has to name
+        # columns, and Sandvikselva enters a shallow bay. A NamedTuple has to name
         # `e`, or CATKE's TKE falls back to `Centered()`.
         #
         # T and S upwinded horizontally around the river mouths, as on the Moro setup, where WENO

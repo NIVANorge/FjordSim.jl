@@ -157,15 +157,8 @@ across fjords.
   reads an immersed face there and stops acting on the boundary face, which then drifts.
 - `geonorge_cache`: Reuse the cached regional raw NetCDF when available.
 - `regrid_cache`: Use NumericalEarth's on-disk bathymetry cache.
-
-# Fields derived from the target grid by `native_region!`
-- `raw_file`: Path of the intermediate regional raw NetCDF.
-- `longitude`: Padded native longitude bounds in degrees.
-- `latitude`: Padded native latitude bounds in degrees.
-- `size`: Native `(Nx, Ny, Nz)` size consumed by `NumericalEarth.regrid_bathymetry`.
-- `filter_bounds`: `(xmin, ymin, xmax, ymax)` spatial filter in EPSG:25833 meters.
 """
-Base.@kwdef mutable struct DybdedataConfig <: AbstractBathymetryConfig
+Base.@kwdef struct DybdedataConfig <: AbstractBathymetryConfig
     data_root::String
     output_file::String
     plot_file::String
@@ -190,18 +183,12 @@ Base.@kwdef mutable struct DybdedataConfig <: AbstractBathymetryConfig
     raise_boundary_pockets::Bool = false
     geonorge_cache::Bool = true
     regrid_cache::Bool = true
-    raw_file::String = ""
-    longitude::NTuple{2,Float64} = (0.0, 0.0)
-    latitude::NTuple{2,Float64} = (0.0, 0.0)
-    size::NTuple{3,Int} = (0, 0, 1)
-    filter_bounds::NTuple{4,Float64} = (0.0, 0.0, 0.0, 0.0)
 end
 
-# The caches, and the fields `native_region!` fills in.
+# The caches.
 Provenance.unrecorded_fields(::DybdedataConfig) = (
     Provenance.COMMON_UNRECORDED_FIELDS...,
     :geodatabase_file, :raw_directory, :geonorge_cache, :regrid_cache,
-    :raw_file, :longitude, :latitude, :size, :filter_bounds,
 )
 
 """
@@ -209,15 +196,14 @@ Provenance.unrecorded_fields(::DybdedataConfig) = (
 
 Materialize the regional raw Geonorge dataset for `target_grid`: derive the native region,
 download and extract the FileGDB if absent, and build (or reuse) the cached raw NetCDF.
-
-`config` is mutated by `native_region!` to record the native region derived from `target_grid`.
 """
 function bathymetry_dataset(target_grid, config::DybdedataConfig)
-    native_region!(config, target_grid)
+    config.contour_stride >= 1 || throw(ArgumentError("contour_stride must be >= 1"))
+    region = native_region(config, target_grid)
     ensure_geodatabase(config)
 
     @info "Preparing Geonorge bathymetry"
-    return geonorge_dataset(config)
+    return geonorge_dataset(config, region)
 end
 
 """
@@ -325,74 +311,57 @@ function find_geodatabase_directory(root)
     return nothing
 end
 
-"""
-    native_region!(config::DybdedataConfig, target_grid)
-
-Resolve the native raw-dataset region implied by `config` and `target_grid`, storing the
-padded longitude/latitude bounds, the native size, the EPSG:25833 spatial filter bounds and
-the raw NetCDF path on `config`. Returns `config`.
-"""
-function native_region!(config::DybdedataConfig, target_grid)
-    config.contour_stride >= 1 || throw(ArgumentError("contour_stride must be >= 1"))
-
-    native_extent!(config, target_grid)
-    config.filter_bounds = transformed_filter_bounds(config.longitude, config.latitude)
-    config.raw_file = joinpath(config.raw_directory, geonorge_raw_filename(config))
-
-    return config
-end
-
-function geonorge_dataset(config::DybdedataConfig)
+function geonorge_dataset(config::DybdedataConfig, region)
     isdir(config.raw_directory) || mkpath(config.raw_directory)
+    raw_file = geonorge_raw_path(config, region)
 
-    if !config.geonorge_cache || !isfile(config.raw_file)
-        @info "Building raw Geonorge bathymetry at $(config.raw_file)"
-        write_native_bathymetry(config)
+    if !config.geonorge_cache || !isfile(raw_file)
+        @info "Building raw Geonorge bathymetry at $raw_file"
+        write_native_bathymetry(raw_file, config, region)
     else
-        @info "Using cached raw Geonorge bathymetry at $(config.raw_file)"
+        @info "Using cached raw Geonorge bathymetry at $raw_file"
     end
 
-    isfinite(config.max_sounding_distance) && (config.raw_file = write_sounding_masked_bathymetry(config))
-
-    return RawBathymetry(config)
+    isfinite(config.max_sounding_distance) || return RawBathymetry(raw_file, region)
+    return RawBathymetry(write_sounding_masked_bathymetry(raw_file, config, region), region)
 end
 
-function write_native_bathymetry(config::DybdedataConfig)
-    Nx, Ny, _ = config.size
+function write_native_bathymetry(raw_file, config::DybdedataConfig, region)
+    Nx, Ny, _ = region.size
     @info "Writing native bathymetry grid with size ($Nx, $Ny)"
-    longitude_centers = center_coordinates(config.longitude, Nx)
-    latitude_centers = center_coordinates(config.latitude, Ny)
-    z_data = build_native_bathymetry_data(config)
+    longitude_centers = center_coordinates(region.longitude, Nx)
+    latitude_centers = center_coordinates(region.latitude, Ny)
+    z_data = build_native_bathymetry_data(config, region)
 
-    write_raw_bathymetry(config.raw_file, longitude_centers, latitude_centers, z_data)
+    write_raw_bathymetry(raw_file, longitude_centers, latitude_centers, z_data)
 
-    @info "Finished writing native bathymetry file to $(config.raw_file)"
-    return config.raw_file
+    @info "Finished writing native bathymetry file to $raw_file"
+    return raw_file
 end
 
 """
-    write_sounding_masked_bathymetry(config::DybdedataConfig)
+    write_sounding_masked_bathymetry(raw_file, config::DybdedataConfig, region)
 
-Write a copy of `config.raw_file` in which every wet cell farther than `max_sounding_distance`
+Write a copy of `raw_file` in which every wet cell farther than `max_sounding_distance`
 metres from any sampled sounding is land, and return its path. The copy sits beside the raw file
 with the distance in its name, and is reused while it is newer than the raw file it was made from.
 """
-function write_sounding_masked_bathymetry(config::DybdedataConfig)
+function write_sounding_masked_bathymetry(raw_file, config::DybdedataConfig, region)
     distance = round(Int, config.max_sounding_distance)
-    masked_file = replace(config.raw_file, r"\.nc$" => "_within_$(distance)m.nc")
+    masked_file = replace(raw_file, r"\.nc$" => "_within_$(distance)m.nc")
 
-    if config.geonorge_cache && isfile(masked_file) && mtime(masked_file) >= mtime(config.raw_file)
+    if config.geonorge_cache && isfile(masked_file) && mtime(masked_file) >= mtime(raw_file)
         @info "Using cached sounding-masked Geonorge bathymetry at $masked_file"
         return masked_file
     end
 
-    longitude, latitude, z = NCDataset(config.raw_file) do ds
+    longitude, latitude, z = NCDataset(raw_file) do ds
         Array(ds["lon"]), Array(ds["lat"]), Array(ds["z"])
     end
     samples = ArchGDAL.importEPSG(25833; order = :trad) do source_srs
         ArchGDAL.importEPSG(4326; order = :trad) do target_srs
             ArchGDAL.createcoordtrans(source_srs, target_srs) do transform
-                depth_samples(config, transform)
+                depth_samples(config, region, transform)
             end
         end
     end
@@ -437,18 +406,18 @@ function far_from_points(xs, ys, longitude, latitude, distance)
     return far
 end
 
-function build_native_bathymetry_data(config::DybdedataConfig)
+function build_native_bathymetry_data(config::DybdedataConfig, region)
     return ArchGDAL.importEPSG(25833; order = :trad) do source_srs
         ArchGDAL.importEPSG(4326; order = :trad) do target_srs
             ArchGDAL.createcoordtrans(source_srs, target_srs) do transform
-                bathymetry = create_point_dataset(config, transform, target_srs) do point_dataset
+                bathymetry = create_point_dataset(config, region, transform, target_srs) do point_dataset
                     @info "Gridding sampled bathymetry depths"
-                    grid_point_dataset(point_dataset, config)
+                    grid_point_dataset(point_dataset, region)
                 end
 
-                land_mask = create_land_dataset(config, transform, target_srs) do land_dataset
+                land_mask = create_land_dataset(config, region, transform, target_srs) do land_dataset
                     @info "Rasterizing land features"
-                    rasterize_layer(land_dataset, "land_features", config)
+                    rasterize_layer(land_dataset, "land_features", region)
                 end
 
                 bathymetry[land_mask] .= 0.0f0
@@ -458,7 +427,7 @@ function build_native_bathymetry_data(config::DybdedataConfig)
     end
 end
 
-function create_point_dataset(f::Function, config::DybdedataConfig, transform, target_srs)
+function create_point_dataset(f::Function, config::DybdedataConfig, region, transform, target_srs)
     ArchGDAL.create(ArchGDAL.getdriver("Memory")) do point_dataset
         ArchGDAL.createlayer(
             name = "bathymetry_points",
@@ -467,14 +436,14 @@ function create_point_dataset(f::Function, config::DybdedataConfig, transform, t
             spatialref = target_srs,
         ) do point_layer
             ArchGDAL.addfielddefn!(point_layer, "z", ArchGDAL.OFTReal)
-            point_count = sample_bathymetry_points!(point_layer, config, transform)
+            point_count = sample_bathymetry_points!(point_layer, config, region, transform)
             point_count > 0 || error("No Geonorge bathymetry features intersect the requested region.")
             return f(point_dataset)
         end
     end
 end
 
-function create_land_dataset(f::Function, config::DybdedataConfig, transform, target_srs)
+function create_land_dataset(f::Function, config::DybdedataConfig, region, transform, target_srs)
     ArchGDAL.create(ArchGDAL.getdriver("Memory")) do land_dataset
         ArchGDAL.createlayer(
             name = "land_features",
@@ -482,25 +451,26 @@ function create_land_dataset(f::Function, config::DybdedataConfig, transform, ta
             geom = ArchGDAL.wkbUnknown,
             spatialref = target_srs,
         ) do land_layer
-            sample_land_features!(land_layer, config, transform)
+            sample_land_features!(land_layer, config, region, transform)
             return f(land_dataset)
         end
     end
 end
 
 """
-    depth_samples(config::DybdedataConfig, transform)
+    depth_samples(config::DybdedataConfig, region, transform)
 
-Every sounding (and, with `include_contours`, contour vertex) inside the region, transformed by
+Every sounding (and, with `include_contours`, contour vertex) inside `region`, transformed by
 `transform`.
 """
-function depth_samples(config::DybdedataConfig, transform)
+function depth_samples(config::DybdedataConfig, region, transform)
     samples = DepthSamples()
+    bounds = filter_bounds(region)
 
     ArchGDAL.read(geodatabase_path(config)) do dataset
-        collect_depth_layer_coordinates!(samples, dataset, "dybdepunkt", config; geometry = :point)
+        collect_depth_layer_coordinates!(samples, dataset, "dybdepunkt", config, bounds; geometry = :point)
         config.include_contours &&
-            collect_depth_layer_coordinates!(samples, dataset, "dybdekurve", config; geometry = :line)
+            collect_depth_layer_coordinates!(samples, dataset, "dybdekurve", config, bounds; geometry = :line)
     end
 
     # Transform the whole point cloud in a single GDAL call instead of one call per
@@ -511,14 +481,14 @@ function depth_samples(config::DybdedataConfig, transform)
     return samples
 end
 
-function sample_bathymetry_points!(point_layer, config::DybdedataConfig, transform)
-    samples = depth_samples(config, transform)
+function sample_bathymetry_points!(point_layer, config::DybdedataConfig, region, transform)
+    samples = depth_samples(config, region, transform)
 
     return add_point_features!(point_layer, samples)
 end
 
-function sample_land_features!(land_layer, config::DybdedataConfig, transform)
-    xmin, ymin, xmax, ymax = config.filter_bounds
+function sample_land_features!(land_layer, config::DybdedataConfig, region, transform)
+    xmin, ymin, xmax, ymax = filter_bounds(region)
     @info "Sampling Geonorge land features"
 
     ArchGDAL.read(geodatabase_path(config)) do dataset
@@ -550,13 +520,14 @@ function collect_depth_layer_coordinates!(
     samples::DepthSamples,
     dataset,
     layer_name,
-    config::DybdedataConfig;
+    config::DybdedataConfig,
+    bounds;
     geometry,
 )
     layer = find_layer(dataset, layer_name)
     isnothing(layer) && return nothing
 
-    xmin, ymin, xmax, ymax = config.filter_bounds
+    xmin, ymin, xmax, ymax = bounds
     ArchGDAL.setspatialfilter!(layer, xmin, ymin, xmax, ymax)
     depth_index = ArchGDAL.findfieldindex(layer, "dybde", false)
 
@@ -607,7 +578,13 @@ function contour_point_indices(n_points, stride)
     return indices
 end
 
-function transformed_filter_bounds(longitude, latitude)
+"""
+    filter_bounds(region::NativeRegion)
+
+`(xmin, ymin, xmax, ymax)` of `region` in EPSG:25833 metres, the spatial filter on the FileGDB's layers.
+"""
+function filter_bounds(region::NativeRegion)
+    (; longitude, latitude) = region
     corners = (
         (longitude[1], latitude[1]),
         (longitude[1], latitude[2]),
@@ -643,12 +620,15 @@ function find_layer(dataset, layer_name)
     return nothing
 end
 
-function geonorge_raw_filename(config::DybdedataConfig)
-    Nx, Ny, _ = config.size
-    lon1 = replace(string(round(config.longitude[1], digits = 3)), '.' => 'p')
-    lon2 = replace(string(round(config.longitude[2], digits = 3)), '.' => 'p')
-    lat1 = replace(string(round(config.latitude[1], digits = 3)), '.' => 'p')
-    lat2 = replace(string(round(config.latitude[2], digits = 3)), '.' => 'p')
+geonorge_raw_path(config::DybdedataConfig, region) =
+    joinpath(config.raw_directory, geonorge_raw_filename(config, region))
+
+function geonorge_raw_filename(config::DybdedataConfig, region)
+    Nx, Ny, _ = region.size
+    lon1 = replace(string(round(region.longitude[1], digits = 3)), '.' => 'p')
+    lon2 = replace(string(round(region.longitude[2], digits = 3)), '.' => 'p')
+    lat1 = replace(string(round(region.latitude[1], digits = 3)), '.' => 'p')
+    lat2 = replace(string(round(region.latitude[2], digits = 3)), '.' => 'p')
     contour_suffix = config.include_contours ? "_contour_stride_$(config.contour_stride)" : "_points_only"
     # Named for the gridding algorithm, so a raw file cached by another one is never read back as
     # if it were this one.

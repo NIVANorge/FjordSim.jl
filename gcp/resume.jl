@@ -1,8 +1,8 @@
 # Resume a simulation from its newest checkpoint: `julia --project gcp/resume.jl <config.jl>`.
 #
 # `pickup` is a `RunConfig` field rather than a command-line option, so resuming after an
-# interruption would otherwise mean editing the setup. `FjordConfig` and `RunConfig` are
-# both mutable, so flipping it here needs no change to the package.
+# interruption would otherwise mean editing the setup. A setup type other than `FjordConfig` can be
+# resumed if it holds its run config in a `run_config` field.
 #
 # `run_simulation` resumes into the highest checkpointed loop it finds under `results_root`
 # (`resume_loop`, src/Simulations.jl), so the caller's only job is to have staged that directory
@@ -13,17 +13,16 @@ using FjordSim.CLI: log_path, show_compact_error, tee_output
 length(ARGS) == 1 || error("usage: julia --project gcp/resume.jl <config.jl>")
 
 config = fjord_config(ARGS[1])
-resumed_run = FjordSim.Configs.run_config(config)
 
-isnothing(resumed_run) && error(
+isnothing(FjordSim.Configs.run_config(config)) && error(
     "$(ARGS[1]) names no run config, so there is no run to resume.",
 )
 
-resumed_run.pickup = true
+@reset config.run_config.pickup = true
 
 # Forces a resume onto the CPU, to get a fully-resolved Julia stacktrace out of a bug that only
 # throws a GPU-side exception whose on-device backtrace can't be symbolicated.
-get(ENV, "FJORDSIM_CPU", "false") == "true" && (resumed_run.architecture = :cpu)
+get(ENV, "FJORDSIM_CPU", "false") == "true" && (@reset config.run_config.architecture = :cpu)
 
 # Bare `run_simulation(config)` here would leave an uncaught exception to Julia's own top-level
 # handler, which prints the full, unabbreviated stacktrace (every type parameter spelled out) and
@@ -34,7 +33,7 @@ get(ENV, "FJORDSIM_CPU", "false") == "true" && (resumed_run.architecture = :cpu)
 # `fjordsim_<run_tag>.log` transcript beside its output that a fresh run does. `exit` runs after
 # `tee_output` returns, not inside its `do` block, since `exit` skips `tee_output`'s `finally` and
 # would leave the log file unflushed and unclosed.
-log_file = log_path(resumed_run)
+log_file = log_path(FjordSim.Configs.run_config(config))
 @info "Logging to $(abspath(log_file))"
 
 exit_code = tee_output(log_file) do

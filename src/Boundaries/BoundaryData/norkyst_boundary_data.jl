@@ -97,7 +97,7 @@ boundary.
   month it touches is downloaded, its end exclusive (`coverage_months`), and the prepared axis is
   padded to its ends. Required.
 """
-mutable struct NorKystBoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
+struct NorKystBoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
     data_root::String
     output_directory::String
     output_file::String

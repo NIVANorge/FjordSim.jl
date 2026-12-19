@@ -542,151 +542,94 @@ end
 # --- The config itself --------------------------------------------------------------------------
 
 # `oslofjorden.jl` is the whole science of this run — grid, bathymetry, closure, rivers, boundary
-# data, atmosphere, time stepping. Everything below either passes one of its pieces through
-# untouched or wraps exactly one of them, moved to this file's own data root. Built from the file
-# beside this one; `include` evaluates it afresh, so moving its configs mutates nothing shared.
-base = include("oslofjorden.jl")
+# data, atmosphere, time stepping. Each `@reset` below makes a copy of that setup with one thing
+# changed, so what is not named here is `oslofjorden.jl`'s.
+setup = include("oslofjorden.jl")
+
+const START_DATE = setup.run_config.start_date
 
 # Days since midnight on 1 January when the run starts, for `surface_par`. `const`, as a kernel
 # reads it.
-const START_DAY_OF_YEAR = dayofyear(base.run_config.start_date) - 1
+const START_DAY_OF_YEAR = dayofyear(START_DATE) - 1
 
 data_root = fjord_data_root("oslofjorden_npzd")
 
-bathymetry = base.bathymetry_config
-bathymetry.data_root = data_root
-
-atmosphere = base.atmosphere_config
-atmosphere.data_root = data_root
-
-base.river_config.data_root = data_root
-rivers = NPZDRivers(
-    base.river_config,
-    output_file = base.river_config.output_file,
-    plot_file = base.river_config.plot_file,
+@reset setup.bathymetry_config.data_root = data_root
+@reset setup.atmosphere_config.data_root = data_root
+@reset setup.river_config.data_root = data_root
+@reset setup.river_config = NPZDRivers(
+    setup.river_config;
+    output_file = setup.river_config.output_file,
+    plot_file = setup.river_config.plot_file,
 )
 
 # `oslofjorden.jl`'s boundary data is its Norkyst-v3 config inside `TideCorrectedBoundaries`, inside
 # `FerryBoxCorrectedBoundaries`. The NPZD variables go on the Norkyst-v3 file and both corrections
 # on top, which leave them alone. The FerryBox files are `oslofjorden.jl`'s.
-ferrybox = base.boundary_data_config
-tide = ferrybox.source
-source = tide.source
-boundaries = FerryBoxCorrectedBoundaries(
-    TideCorrectedBoundaries(
-        NPZDBoundaries(
-            NorKystV3BoundaryDataConfig(
-                data_root = data_root,
-                output_directory = source.output_directory,
-                output_file = source.output_file,
-                plot_file = source.plot_file,
-                open_edges = source.open_edges,
-                margin = source.margin,
-                architecture = source.architecture,
-                member = source.member,
-                parameters = source.parameters,
-                start_date = source.start_date,
-                stop_date = source.stop_date,
-            ),
-        ),
-        tide.gains,
-    );
-    directory = ferrybox.directory,
-    band = ferrybox.band,
-    smoothing_days = ferrybox.smoothing_days,
-    taper_depth = ferrybox.taper_depth,
+@reset setup.boundary_data_config.source.source.data_root = data_root
+@reset setup.boundary_data_config.source.source = NPZDBoundaries(setup.boundary_data_config.source.source)
+
+# A uniform T and S, plus N, P, Z and D as their profiles on `START_DATE`. Not `oslofjorden.jl`'s
+# `FromInitialState()`, which reads a file and does not combine with the profiles here.
+@reset setup.initial_state_config = nothing
+@reset setup.run_config.initial_conditions = merge(
+    (T = 5.0, S = 33.0),
+    map(profile -> (λ, φ, z) -> profile(z, START_DATE), NPZD_PROFILES),
 )
 
-base_run = base.run_config
-base_model = base.model_config
+# Spelled out in full. Oceananigans merges a biogeochemical model's required tracers into the
+# model's own only when *none* of them is named already (`has_biogeochemical_tracers`), and NPZD
+# requires `:T` — its growth rate carries a Q₁₀ — which every FjordSim setup names. All-but-one
+# present is an `ArgumentError`, so the list must be complete. It is also what `model_tracers`
+# reports, which decides the forcing terms, the open boundary conditions and the initial
+# conditions, all resolved before the model exists.
+@reset setup.model_config.tracers = (:T, :S, :N, :P, :Z, :D)
+# `oslofjorden.jl`'s schemes, plus temperature's for the four new tracers: a tracer its NamedTuple
+# omits would fall back to Oceananigans' unbounded `Centered()`. River nitrate makes the same front
+# at a mouth as river salinity does.
+@reset setup.model_config.tracer_advection = merge(
+    setup.model_config.tracer_advection,
+    map(_ -> setup.model_config.tracer_advection.T, NPZD_PROFILES),
+)
+
+# Overloads model_biogeochemistry, which build_simulation calls once the grid exists. The boundary
+# conditions stay as they are: the air-sea flux piece gives a top boundary condition to u, v, T and
+# S only, so the four biogeochemical tracers get Oceananigans' default no-flux surface — right for a
+# first NPZD, which has no gas exchange and no atmospheric nitrogen deposition. The open southern
+# edge is what `NPZDBoundaries` exists to feed.
+@reset setup.biogeochemistry_config = NPZDBiogeochemistry(surface_PAR = surface_par, scale_negatives = true)
 
 # `oslofjorden.jl`'s callbacks, with the downslope flow moving the four new tracers too: they are
 # carried by the same water as T and S.
 with_npzd_tracers(callback) = callback
 function with_npzd_tracers(callback::DownslopeFlowWithStateUpdate)
-    (; name, tracers, friction_timescale) = callback.downslope
-    tracers = (tracers..., keys(NPZD_PROFILES)...)
-    return DownslopeFlowWithStateUpdate(DownslopeFlow(; name, tracers, friction_timescale))
+    @reset callback.downslope.tracers = (callback.downslope.tracers..., keys(NPZD_PROFILES)...)
+    return callback
 end
+@reset setup.run_config.callbacks = map(with_npzd_tracers, setup.run_config.callbacks)
 
-FjordConfig(
-    grid_config = base.grid_config,
-    bathymetry_config = bathymetry,
-    river_config = rivers,
-    boundary_data_config = boundaries,
-    atmosphere_config = atmosphere,
-    # `oslofjorden.jl`'s model with the four tracers added.
-    model_config = CoupledHydrostaticModel(
-        buoyancy = base_model.buoyancy,
-        closure = base_model.closure,
-        # `oslofjorden.jl`'s schemes, plus temperature's for the four new tracers: a tracer its
-        # NamedTuple omits would fall back to Oceananigans' unbounded `Centered()`. River nitrate
-        # makes the same front at a mouth as river salinity does.
-        tracer_advection = merge(
-            base_model.tracer_advection,
-            map(_ -> base_model.tracer_advection.T, NPZD_PROFILES),
-        ),
-        momentum_advection = base_model.momentum_advection,
-        # Spelled out in full. Oceananigans merges a biogeochemical model's required tracers into
-        # the model's own only when *none* of them is named already (`has_biogeochemical_tracers`),
-        # and NPZD requires `:T` — its growth rate carries a Q₁₀ — which every FjordSim setup
-        # names. All-but-one present is an `ArgumentError`, so the list must be complete. It is
-        # also what `model_tracers` reports, which decides the forcing terms, the open boundary
-        # conditions and the initial conditions, all resolved before the model exists.
-        tracers = (:T, :S, :N, :P, :Z, :D),
-        coriolis = base_model.coriolis,
-        sea_ice = base_model.sea_ice,
-        radiative_forcing = base_model.radiative_forcing,
-        free_surface = base_model.free_surface,
-        extra_kwargs = base_model.extra_kwargs,
+# Its own root. Checkpoints are shared per `results_root`, so pointing this at `oslofjorden.jl`'s
+# would have the two runs pick each other's up.
+@reset setup.run_config.results_root = fjord_results_root("oslofjorden_npzd")
+@reset setup.run_config.writers = (
+    SnapshotWriter(
+        name = :ocean,
+        output_file = "snapshots_ocean.nc",
+        # The four new tracers beside `oslofjorden.jl`'s five. `PAR` is a biogeochemical
+        # *auxiliary* field rather than a model field, so it is not nameable here.
+        variables = (:T, :S, :u, :v, :e, :N, :P, :Z, :D),
+        interval = 3hour,
+        split_times        = Float64[],
+        overwrite_existing = true,
     ),
-    # Overloads model_biogeochemistry, which build_simulation calls once the grid exists.
-    biogeochemistry_config = NPZDBiogeochemistry(surface_PAR = surface_par, scale_negatives = true),
-    # Unchanged. The air-sea flux piece gives a top boundary condition to u, v, T and S only, so
-    # the four biogeochemical tracers get Oceananigans' default no-flux surface — right for a
-    # first NPZD, which has no gas exchange and no atmospheric nitrogen deposition. The open
-    # southern edge is what `NPZDBoundaries` exists to feed.
-    boundary_condition_configs = base.boundary_condition_configs,
-    run_config = RunConfig(
-        # Its own root. Checkpoints are shared per `results_root`, so pointing this at
-        # `oslofjorden.jl`'s would have the two runs pick each other's up.
-        results_root = fjord_results_root("oslofjorden_npzd"),
-        architecture = base_run.architecture,
-        writers = (
-            SnapshotWriter(
-                name = :ocean,
-                output_file = "snapshots_ocean.nc",
-                # The four new tracers beside `oslofjorden.jl`'s five. `PAR` is a biogeochemical
-                # *auxiliary* field rather than a model field, so it is not nameable here.
-                variables = (:T, :S, :u, :v, :e, :N, :P, :Z, :D),
-                interval = 3hour,
-                split_times        = Float64[],
-                overwrite_existing = true,
-            ),
-            FieldSnapshotWriter(
-                name = :surface,
-                output_file = "snapshots_surface.jld2",
-                variables = (:η,),
-                interval = 3hour,
-                overwrite_existing = true,
-            ),
-            CheckpointWriter(interval = 12hours, cleanup = true),
-        ),
-        callbacks = map(with_npzd_tracers, base_run.callbacks),
-        time_stepping = base_run.time_stepping,
-        # A uniform T and S, plus N, P, Z and D as their profiles on `start_date`. Not
-        # `oslofjorden.jl`'s `FromInitialState()`, which reads a file and does not combine with
-        # the profiles here.
-        initial_conditions = merge(
-            (T = 5.0, S = 33.0),
-            map(profile -> (λ, φ, z) -> profile(z, base_run.start_date), NPZD_PROFILES),
-        ),
-        start_date = base_run.start_date,
-        stop_date = base_run.stop_date,
-        loops = base_run.loops,
-        pickup = base_run.pickup,
+    FieldSnapshotWriter(
+        name = :surface,
+        output_file = "snapshots_surface.jld2",
+        variables = (:η,),
+        interval = 3hour,
+        overwrite_existing = true,
     ),
-    # Scores T and S against the same casts as `oslofjorden.jl`, from the 3D snapshots.
-    observation_configs = base.observation_configs,
-    validation_config = base.validation_config,
+    CheckpointWriter(interval = 12hours, cleanup = true),
 )
+
+setup

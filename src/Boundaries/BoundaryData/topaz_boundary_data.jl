@@ -35,7 +35,7 @@ bracket it.
 - `parameters`: TOPAZ variable names to extract. Required.
 - `start_date`, `stop_date`: The period downloaded and prepared, independent of the run's. Required.
 """
-mutable struct TopazBoundaryDataConfig <: AbstractBoundaryDataConfig
+struct TopazBoundaryDataConfig <: AbstractBoundaryDataConfig
     data_root::String
     output_directory::String
     output_file::String

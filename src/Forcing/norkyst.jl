@@ -63,7 +63,7 @@ The rivers and the open edges are not here: they belong to the `AbstractRiverCon
 `AbstractBoundaryDataConfig` a setup names on its `FjordConfig`. `prepare_forcing` takes the edges
 as a keyword.
 """
-Base.@kwdef mutable struct NorKystConfig <: AbstractNorKystConfig
+Base.@kwdef struct NorKystConfig <: AbstractNorKystConfig
     data_root::String
     output_directory::String
     output_file::String = "forcing.nc"

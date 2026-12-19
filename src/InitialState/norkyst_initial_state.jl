@@ -46,7 +46,7 @@ centred half a day after `start_date`.
 - `start_date`: The instant the state is for, independent of the run's; a run starting from it
   with `FromInitialState` must start at the same instant. Required.
 """
-Base.@kwdef mutable struct NorKystInitialStateConfig <: AbstractInitialStateConfig
+Base.@kwdef struct NorKystInitialStateConfig <: AbstractInitialStateConfig
     data_root::String
     output_directory::String
     output_file::String = "initial_state.nc"

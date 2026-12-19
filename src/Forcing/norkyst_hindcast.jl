@@ -57,7 +57,7 @@ entry only.
 - `parameters`: Variable names to extract. Required.
 - `start_date`, `stop_date`: The period downloaded and prepared, as for `NorKystConfig`. Required.
 """
-Base.@kwdef mutable struct NorKystHindcastConfig <: AbstractNorKystConfig
+Base.@kwdef struct NorKystHindcastConfig <: AbstractNorKystConfig
     data_root::String
     output_directory::String
     output_file::String = "forcing.nc"

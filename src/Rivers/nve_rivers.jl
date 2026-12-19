@@ -247,13 +247,12 @@ accepts a comma-separated station list; only `/Observations` does.
 - `outlets`: the rivers — stated or overridden.
 - `start_date`, `stop_date`: the period fetched and written.
 - `minimum_discharge`, `margin`: outlet discovery, above.
-- `discovered`: where `nve_outlets` memoises what it derived. Never written by a setup.
 - `base_url`, `map_url`, `api_key`, `resolution_time`: the requests.
 - `temperature_name`: the FjordSim variable the temperature series is written into.
 - `constants`: variable => constant value, carried by every river at every step.
 - `search_radius`, `maximum_inflow_velocity`: as `AbstractRiverConfig` documents.
 """
-Base.@kwdef mutable struct NVERiversConfig <: AbstractRiverConfig
+Base.@kwdef struct NVERiversConfig <: AbstractRiverConfig
     data_root::String
     output_file::String = "rivers_nve.nc"
     plot_file::String = "rivers_nve.png"
@@ -267,17 +266,15 @@ Base.@kwdef mutable struct NVERiversConfig <: AbstractRiverConfig
     resolution_time::Int = NVE_DAILY_RESOLUTION
     minimum_discharge::Float64 = Inf
     margin::Float64 = 0.1
-    discovered::Vector{NVERiver} = NVERiver[]
     temperature_name::String = "T"
     constants::Dict{String,Float64} = Dict("S" => 0.0)
     search_radius::Int = 10
     maximum_inflow_velocity::Float64
 end
 
-# The requests, and the field `nve_outlets` fills in.
-Provenance.unrecorded_fields(::NVERiversConfig) = (
-    Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :base_url, :map_url, :discovered,
-)
+# The requests.
+Provenance.unrecorded_fields(::NVERiversConfig) =
+    (Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :base_url, :map_url)
 
 """
     nve_outlet(config, id)
@@ -298,9 +295,8 @@ end
 Every river this config forces, as `NVERiver`s with a mouth, a name and an id.
 
 With no `minimum_discharge` this is just `config.outlets`, and nothing is read. Otherwise it is the
-**discovered** set, derived once from the cached map-service responses and memoised into
-`config.discovered`, so that a derivation shared by several hooks happens once per run rather than
-once per river cell.
+**discovered** set, derived from the cached map-service responses. Every call reads them again, so
+call it once per hook, not once per river.
 
 The derivation, in order:
 
@@ -331,7 +327,6 @@ with no coastal water cell within `river_search_radius` of it and says so.
 """
 function nve_outlets(config::NVERiversConfig)
     isfinite(config.minimum_discharge) || return config.outlets
-    isempty(config.discovered) || return config.discovered
 
     catchments, domain = nve_read_catchments(config)
     segments, _ = nve_read_network(config)
@@ -343,9 +338,7 @@ function nve_outlets(config::NVERiversConfig)
         "catchments; lower the threshold, or state the outlets directly.",
     )
 
-    config.discovered = nve_apply_overrides(outlets, config)
-
-    return config.discovered
+    return nve_apply_overrides(outlets, config)
 end
 
 """
@@ -685,7 +678,10 @@ function nve_discover_outlets(segments, catchments, domain, config::NVERiversCon
             "Catchment $catchment_number ($(catchment["name"])) reaches the sea at " *
             "$(length(candidates)) places inside the domain; using the one at " *
             "$(nve_node(first(candidates)["stop"])). If this river genuinely has more than one " *
-            "mouth, give each a `vassdragsnr` override with its own `discharge_fraction`."
+            "mouth, give each a `vassdragsnr` override with its own `discharge_fraction`.",
+            # Once per catchment, though every hook derives the outlets again.
+            _id = Symbol(:nve_mouths_, catchment_number),
+            maxlog = 1,
         )
 
         segment = first(candidates)
@@ -1036,7 +1032,7 @@ function fetch_rivers(target_grid, config::NVERiversConfig)
         end
     end
 
-    for station in nve_stations(config)
+    for station in nve_stations(outlets)
         nve_download_station(config, station)
     end
 
@@ -1060,13 +1056,13 @@ function nve_outlet_series(outlet::NVERiver)
 end
 
 """
-    nve_stations(config)
+    nve_stations(outlets)
 
-Every distinct station id the config names, in a stable order.
+Every distinct station id `outlets` name, in a stable order.
 """
-function nve_stations(config::NVERiversConfig)
+function nve_stations(outlets)
     stations = String[]
-    for outlet in nve_outlets(config), (_, station) in nve_outlet_series(outlet)
+    for outlet in outlets, (_, station) in nve_outlet_series(outlet)
         station in stations || push!(stations, station)
     end
     return stations

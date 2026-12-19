@@ -125,7 +125,7 @@ that is a process-wide global, so a setup that set it would change the precision
 built after it. A setup passes the same `FT` to every model component it constructs — `WENO(FT)`,
 `CATKEVerticalDiffusivity(FT; ...)` and so on — since those read that global too when not given one.
 """
-Base.@kwdef mutable struct EvenGrid <: AbstractGridConfig
+Base.@kwdef struct EvenGrid <: AbstractGridConfig
     size::NTuple{3,Int}
     halo::NTuple{3,Int}
     longitude::NTuple{2,Float64}

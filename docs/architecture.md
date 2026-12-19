@@ -38,6 +38,11 @@ in `Bathymetry`, `forcing_path` in `Forcing`, …), with a default that resolves
 `data_root`/`output_file` fields, so a new source inherits them and one without those fields
 overloads them.
 
+**A config is an immutable value.** No step writes into one; what a step derives from the grid, such as
+the `NativeRegion` of a raw bathymetry or the discovered rivers, it returns and passes on. A changed
+copy is made with `@reset` (from Accessors, re-exported), which uses the positional constructor, so a
+check that must hold for a copy too belongs in an inner constructor, as `extra_kwargs`' does.
+
 Rivers and open-boundary data are `FjordConfig` fields of their own (`river_config`,
 `boundary_data_config`), not parts of the forcing config, each written by its own pipeline.
 `AbstractBoundaryDataConfig` (the exterior *values*) and `AbstractBoundaryConditionConfig` (the
@@ -110,10 +115,9 @@ the setup's before a run builds anything:
   initial state, the rivers and the boundary data store their own and **those found in
   `bathymetry.nc`**, not the setup's: a file made on an outdated bathymetry stays outdated after the
   bathymetry alone is prepared again. The atmosphere stores the domain's bounds and its own.
-- `unrecorded_fields(config)` names the fields that do not count: where files are, endpoints, caches,
-  and fields a step fills in. It is a hook of each config type because one name can be a setting
-  in one type and not in another, as `size` is in `EvenGrid` and not in `DybdedataConfig`. The default
-  leaves out the period too, which `validate_time_coverage` checks against the file.
+- `unrecorded_fields(config)` names the fields that do not count: where files are, endpoints and
+  caches. It is a hook of each config type, which knows its own caches. The default leaves out the
+  period too, which `validate_time_coverage` checks against the file.
 - Numbers are compared to ten digits, and an absolute path by its last part, so a file prepared on
   one machine is accepted on another.
 - A function is recorded by its name, and the code of a step not at all: after a change to either,

@@ -75,7 +75,7 @@ the Flather condition needs.
   month it touches is downloaded, its end exclusive (`coverage_months`), and the prepared axis is
   padded to its ends. Required.
 """
-mutable struct NorKystHindcastBoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
+struct NorKystHindcastBoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
     data_root::String
     output_directory::String
     output_file::String

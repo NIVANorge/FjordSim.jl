@@ -53,7 +53,7 @@ published from 2024-11-23, and before that the reference run `m00` is the fill.
 - `start_date`: The instant the state is for, independent of the run's; a run starting from it
   with `FromInitialState` must start at the same instant. Required.
 """
-Base.@kwdef mutable struct NorKystV3InitialStateConfig <: AbstractInitialStateConfig
+Base.@kwdef struct NorKystV3InitialStateConfig <: AbstractInitialStateConfig
     data_root::String
     output_directory::String
     output_file::String = "initial_state.nc"

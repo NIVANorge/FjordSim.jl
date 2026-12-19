@@ -25,6 +25,9 @@ end
 Rivers.river_locations(config::MyRivers) = ...
 ```
 
+A config is immutable. What a hook derives from the grid it returns or passes to the next function; it
+never stores it in the config.
+
 Where an adapter's code goes:
 
 - **The module file holds only what every source of the pipeline shares.** `Forcing.jl`,
@@ -52,12 +55,12 @@ Both are declared in `Grids`, which is included before every pipeline, since `Ba
 **One optional hook is the same for every source**: `Provenance.unrecorded_fields(config)`, the fields that do
 not change the prepared file. Each prepare step stores the config's other fields in the file, and a
 run refuses the file when one of them has changed. The default, `COMMON_UNRECORDED_FIELDS`, has the
-paths, endpoints, `architecture` and the period. Add a cache directory, a request setting and any
-field a step fills in:
+paths, endpoints, `architecture` and the period. Add a cache directory or a
+request setting:
 
 ```julia
 Provenance.unrecorded_fields(::MyRivers) =
-    (Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :discovered)
+    (Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :base_url)
 ```
 
 A config with a secret under another name than `api_key` also adds a `Provenance.secret_fields` method,

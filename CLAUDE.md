@@ -176,6 +176,7 @@ forcings.
 ## Type Stability
 
 - All structs must have concrete field types — no `Any`, no abstract field types
+- Configs are immutable: a step returns what it derives, and a variant is a copy made with `@reset`
 - User-facing constructors may accept flexible arguments, but the returned struct must be
   fully typed (follow the materialization pattern from NumericalEarth if needed)
 - Type annotations are for dispatch only, not documentation

@@ -544,8 +544,7 @@ duplicates a keyword `coupled_model` already passes, because a splat wins over a
 so a stray `tracers` in `ocean_model` would silently disagree with `model_tracers`, which
 `build_simulation` uses to build the forcing and the boundary conditions before the model exists.
 
-The keyword constructor is hand-written rather than `Base.@kwdef`, because `extra_kwargs` needs
-validating at construction.
+`extra_kwargs` is validated at construction, also in a copy made with `@reset`.
 """
 struct CoupledHydrostaticModel{B,C,TA,MA,TR,CO,SI,RF,FS,EK<:NamedTuple} <: AbstractModelConfig
     buoyancy::B
@@ -558,6 +557,18 @@ struct CoupledHydrostaticModel{B,C,TA,MA,TR,CO,SI,RF,FS,EK<:NamedTuple} <: Abstr
     radiative_forcing::RF
     free_surface::FS
     extra_kwargs::EK
+
+    # An inner constructor, because `@reset` copies a config through this one and not the keyword one.
+    function CoupledHydrostaticModel(
+        buoyancy::B, closure::C, tracer_advection::TA, momentum_advection::MA, tracers::TR,
+        coriolis::CO, sea_ice::SI, radiative_forcing::RF, free_surface::FS, extra_kwargs::EK,
+    ) where {B,C,TA,MA,TR,CO,SI,RF,FS,EK<:NamedTuple}
+        validate_extra_kwargs(extra_kwargs)
+        return new{B,C,TA,MA,TR,CO,SI,RF,FS,EK}(
+            buoyancy, closure, tracer_advection, momentum_advection, tracers,
+            coriolis, sea_ice, radiative_forcing, free_surface, extra_kwargs,
+        )
+    end
 end
 
 """
@@ -590,7 +601,7 @@ const EXTRA_KWARG_SLOTS = (
     validate_extra_kwargs(extra_kwargs)
 
 Reject an `extra_kwargs` naming a slot that reaches nothing, or a keyword that would silently
-override one `coupled_model` already passes. Returns it unchanged.
+override one `coupled_model` already passes.
 """
 function validate_extra_kwargs(extra_kwargs::NamedTuple)
     slots = keys(EXTRA_KWARG_SLOTS)
@@ -621,7 +632,7 @@ function validate_extra_kwargs(extra_kwargs::NamedTuple)
         )
     end
 
-    return extra_kwargs
+    return nothing
 end
 
 function CoupledHydrostaticModel(;
@@ -646,7 +657,7 @@ function CoupledHydrostaticModel(;
         sea_ice,
         radiative_forcing,
         free_surface,
-        validate_extra_kwargs(extra_kwargs),
+        extra_kwargs,
     )
 end
 
@@ -1359,7 +1370,7 @@ field has to be given in its declared type — `loops = 1`, not `1.0`. The neste
 exception: each has a hand-written keyword constructor that converts, so an integer duration is fine
 in a writer or a time-stepping config.
 """
-Base.@kwdef mutable struct RunConfig{W,CB,TS,I} <: AbstractRunConfig
+Base.@kwdef struct RunConfig{W,CB,TS,I} <: AbstractRunConfig
     results_root::String
     architecture::Symbol
     writers::W

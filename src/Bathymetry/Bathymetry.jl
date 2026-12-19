@@ -1395,14 +1395,29 @@ end
 #
 # A source's `bathymetry_dataset` grids its own samples into a regional raw NetCDF on a regular
 # longitude-latitude grid (`write_raw_bathymetry`) and returns a `RawBathymetry` for
-# `NumericalEarth.regrid_bathymetry` to read. The gridding and rasterizing helpers read only the
-# config's `longitude`, `latitude` and `size`.
+# `NumericalEarth.regrid_bathymetry` to read. The gridding and rasterizing helpers take the
+# `NativeRegion` that `native_region` derives from the model grid.
 
 # Linear interpolation on the Delaunay triangulation of the soundings, falling back to the nearest
 # sounding outside it. Shared by every source that grids a point cloud. A cell takes a weighted mean
 # of the three soundings around it, so a basin keeps the depth of its deepest sounding wherever a
 # cell centre lies near it, where a distance-weighted mean over many soundings would flatten it.
 const BATHYMETRY_GRIDDING_ALGORITHM = "linear:radius=-1:nodata=0"
+
+"""
+    NativeRegion
+
+The region a raw bathymetry dataset covers for one model grid, as `native_region` derives it.
+
+# Fields
+- `longitude`, `latitude`: bounds in degrees.
+- `size`: native `(Nx, Ny, Nz)` size consumed by `NumericalEarth.regrid_bathymetry`.
+"""
+struct NativeRegion
+    longitude::NTuple{2,Float64}
+    latitude::NTuple{2,Float64}
+    size::NTuple{3,Int}
+end
 
 """
     RawBathymetry
@@ -1426,12 +1441,12 @@ struct RawBathymetry <: AbstractStaticBathymetry
     size::NTuple{3,Int}
 end
 
-RawBathymetry(config) = RawBathymetry(
-    basename(config.raw_file),
-    dirname(config.raw_file),
-    config.longitude,
-    config.latitude,
-    config.size,
+RawBathymetry(raw_file, region::NativeRegion) = RawBathymetry(
+    basename(raw_file),
+    dirname(raw_file),
+    region.longitude,
+    region.latitude,
+    region.size,
 )
 
 const RawBathymetryMetadatum = Metadatum{<:RawBathymetry}
@@ -1493,26 +1508,26 @@ function add_point_features!(point_layer, samples::DepthSamples)
 end
 
 """
-    native_extent!(config, target_grid)
+    native_region(config, target_grid)
 
-Store on `config` the raw dataset's region for `target_grid`: `longitude` and `latitude` padded by
+The raw dataset's `NativeRegion` for `target_grid`: `longitude` and `latitude` padded by
 `config.padding_cells` model cells, and a `size` `config.raw_resolution_factor` times finer than the
-model grid. Returns `config`.
+model grid.
 """
-function native_extent!(config, target_grid)
+function native_region(config, target_grid)
     config.raw_resolution_factor >= 1 || throw(ArgumentError("raw_resolution_factor must be >= 1"))
     config.padding_cells >= 0 || throw(ArgumentError("padding_cells must be >= 0"))
 
     Nx, Ny, _ = size(target_grid)
-    config.longitude = expand_domain(x_domain(target_grid), Nx, config.padding_cells)
-    config.latitude = expand_domain(y_domain(target_grid), Ny, config.padding_cells)
-    config.size = (
-        max(config.raw_resolution_factor * (Nx + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
-        max(config.raw_resolution_factor * (Ny + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
-        1,
+    return NativeRegion(
+        expand_domain(x_domain(target_grid), Nx, config.padding_cells),
+        expand_domain(y_domain(target_grid), Ny, config.padding_cells),
+        (
+            max(config.raw_resolution_factor * (Nx + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
+            max(config.raw_resolution_factor * (Ny + 2 * config.padding_cells), MIN_NATIVE_BATHYMETRY_SIZE),
+            1,
+        ),
     )
-
-    return config
 end
 
 function write_raw_bathymetry(path, longitude_centers, latitude_centers, z_data)
@@ -1537,8 +1552,8 @@ function write_raw_bathymetry(path, longitude_centers, latitude_centers, z_data)
     return path
 end
 
-function grid_point_dataset(point_dataset, config)
-    Nx, Ny, _ = config.size
+function grid_point_dataset(point_dataset, region::NativeRegion)
+    Nx, Ny, _ = region.size
     options = [
         "-of",
         "MEM",
@@ -1547,11 +1562,11 @@ function grid_point_dataset(point_dataset, config)
         "-zfield",
         "z",
         "-txe",
-        string(config.longitude[1]),
-        string(config.longitude[2]),
+        string(region.longitude[1]),
+        string(region.longitude[2]),
         "-tye",
-        string(config.latitude[1]),
-        string(config.latitude[2]),
+        string(region.latitude[1]),
+        string(region.latitude[2]),
         "-outsize",
         string(Nx),
         string(Ny),
@@ -1567,8 +1582,8 @@ function grid_point_dataset(point_dataset, config)
     end
 end
 
-function rasterize_layer(dataset, layer_name, config)
-    Nx, Ny, _ = config.size
+function rasterize_layer(dataset, layer_name, region::NativeRegion)
+    Nx, Ny, _ = region.size
     options = [
         "-of",
         "MEM",
@@ -1579,10 +1594,10 @@ function rasterize_layer(dataset, layer_name, config)
         "-a_srs",
         "EPSG:4326",
         "-te",
-        string(config.longitude[1]),
-        string(config.latitude[1]),
-        string(config.longitude[2]),
-        string(config.latitude[2]),
+        string(region.longitude[1]),
+        string(region.latitude[1]),
+        string(region.longitude[2]),
+        string(region.latitude[2]),
         "-outsize",
         string(Nx),
         string(Ny),

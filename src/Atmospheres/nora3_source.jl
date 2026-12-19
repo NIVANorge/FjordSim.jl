@@ -98,7 +98,7 @@ variable names. `prepare_atmosphere` is then a pure regrid.
 A relative `output_file`, `plot_file` or `output_directory` resolves against `data_root`; an
 absolute one relocates just that file.
 """
-Base.@kwdef mutable struct NORA3Config <: AbstractAtmosphereConfig
+Base.@kwdef struct NORA3Config <: AbstractAtmosphereConfig
     data_root::String
     output_directory::String
     output_file::String = "atmosphere.nc"

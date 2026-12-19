@@ -57,6 +57,7 @@ end
         # are reached through their module, `FjordSim.Rivers.river_series`.
         setup_symbols = [
             :FjordConfig,
+            Symbol("@reset"),
             :fjord_config,
             :fjord_data_root,
             :fjord_results_root,
@@ -964,14 +965,50 @@ end
         @test config.boundary_data_config === boundary_data_config
         @test isnothing(FjordConfig(; grid_config, bathymetry_config).boundary_data_config)
 
-        # `native_region!` derives the padded native region from the target grid: 4 cells of
+        # `native_region` derives the padded native region from the target grid: 4 cells of
         # 1 degree either side, refined by the default raw_resolution_factor of 4.
-        FjordSim.Bathymetry.native_region!(config.bathymetry_config, grid)
-        @test config.bathymetry_config.longitude == (6.0, 16.0)
-        @test config.bathymetry_config.latitude == (55.0, 66.0)
-        @test config.bathymetry_config.size == (40, 44, 1)
-        @test dirname(config.bathymetry_config.raw_file) == config.bathymetry_config.raw_directory
-        @test occursin("_40x44", config.bathymetry_config.raw_file)
+        region = FjordSim.Bathymetry.native_region(config.bathymetry_config, grid)
+        @test region.longitude == (6.0, 16.0)
+        @test region.latitude == (55.0, 66.0)
+        @test region.size == (40, 44, 1)
+        raw_file = FjordSim.Bathymetry.geonorge_raw_path(config.bathymetry_config, region)
+        @test dirname(raw_file) == config.bathymetry_config.raw_directory
+        @test occursin("_40x44", raw_file)
+    end
+
+    @testset "configs are values" begin
+        # A step cannot change a config, so one setup can serve several steps in a session.
+        supertypes = [type for type in DispatchMap.dispatch_supertypes() if type !== AbstractFjordConfig]
+        for supertype in supertypes, type in DispatchMap.implementations(supertype)
+            @test !ismutabletype(Base.unwrap_unionall(type))
+        end
+        @test !ismutabletype(Base.unwrap_unionall(FjordConfig))
+
+        # A variant is a changed copy: the fields it does not name keep their values, defaults that
+        # were overridden included, and the original is untouched.
+        base = FjordConfig(
+            grid_config = test_grid_config(),
+            bathymetry_config = test_bathymetry_config(),
+            boundary_data_config = test_boundaries_config(catalog_url = "stated", margin = 0.4),
+            model_config = test_model_config(),
+            run_config = test_run_config(),
+        )
+        variant = base
+        @reset variant.boundary_data_config.data_root = "elsewhere"
+        @reset variant.run_config.writers = ()
+        @reset variant.model_config.tracers = (:T, :S, :N)
+        @test variant.boundary_data_config.data_root == "elsewhere"
+        @test variant.boundary_data_config.catalog_url == "stated"
+        @test variant.boundary_data_config.margin == 0.4
+        @test variant.run_config.writers == ()
+        @test model_tracers(variant.model_config) == (:T, :S, :N)
+        @test variant.grid_config === base.grid_config
+        @test base.boundary_data_config.data_root != "elsewhere"
+        @test model_tracers(base.model_config) == (:T, :S)
+
+        # The check on `extra_kwargs` holds for a copy too.
+        @test_throws ArgumentError @reset variant.model_config.extra_kwargs =
+            (ocean_model = (tracers = (:T,),),)
     end
 
     @testset "data and results roots" begin
@@ -1004,7 +1041,7 @@ end
 
             # The simulation grid takes the config's float type, whatever the process default is.
             for float_type in (Float32, Float64)
-                grid_config.float_type = float_type
+                @reset grid_config.float_type = float_type
                 @test eltype(simulation_grid(grid_config, filepath, CPU())) == float_type
             end
 
@@ -1182,11 +1219,8 @@ end
         @test lines(config) == lines(test_bathymetry_config())
         @test lines(config) != lines(test_bathymetry_config(minimum_depth = config.minimum_depth + 1))
 
-        # Where the files are does not change what is in them, nor do the fields a step fills in.
+        # Where the files are does not change what is in them.
         @test lines(config) == lines(test_bathymetry_config(data_root = "elsewhere", output_file = "other.nc"))
-        config.raw_file = "raw.nc"
-        config.longitude = (1.0, 2.0)
-        @test lines(config) == lines(test_bathymetry_config())
 
         # The period is compared with the file's own dates instead.
         @test lines(test_atmosphere_config()) == lines(test_atmosphere_config(stop_date = DateTime(2030)))
@@ -1246,10 +1280,6 @@ end
             data_root = tempdir(), start_date = DateTime(2020), stop_date = DateTime(2021),
             outlets = NVERiver[], maximum_inflow_velocity = 0.01, api_key = "SECRET-KEY",
         )
-        before = lines(rivers)
-        rivers.discovered = [NVERiver(vassdragsnr = "1.A", discharge_station = "1.1.0")]
-        @test lines(rivers) == before
-
         mktempdir() do tmp
             record = Provenance.write_setup_record(
                 joinpath(tmp, "setup.txt"),
@@ -1264,7 +1294,7 @@ end
             @test occursin("setup.river_config.maximum_inflow_velocity = 0.01", text)
             @test !occursin("SECRET-KEY", text)
         end
-        @test !any(contains("SECRET-KEY"), last.([before; lines(rivers; complete = true)]))
+        @test !any(contains("SECRET-KEY"), last.([lines(rivers); lines(rivers; complete = true)]))
     end
 end
 
@@ -1311,11 +1341,9 @@ end
         @test bathymetry_path(external_config.bathymetry_config) == joinpath(tmp, "b.nc")
         @test isnothing(external_config.atmosphere_config)  # defaults apply to a file config too
 
-        # Each load evaluates the file afresh: the structs are mutable and `native_region!` edits the
-        # bathymetry config, so a shared instance would leak state between steps.
-        second_config = fjord_config(external)
-        @test second_config !== external_config
-        @test second_config.bathymetry_config !== external_config.bathymetry_config
+        # Each load evaluates the file afresh, so an edited file takes effect in the same session.
+        write(external, replace(read(external, String), "(8, 8, 2)" => "(8, 8, 3)"))
+        @test fjord_config(external).grid_config.size == (8, 8, 3)
 
         # A file whose last expression is not a FjordConfig has to say so, rather than failing
         # later inside a pipeline with an unrelated error.
@@ -2302,11 +2330,7 @@ end
         points = [(10.0, 59.0), ring...]
         depths = [-150.0; fill(-20.0, 12)]
 
-        config = test_bathymetry_config(
-            longitude = (9.95, 10.05),
-            latitude = (58.975, 59.025),
-            size = (21, 21, 1),
-        )
+        region = FjordSim.Bathymetry.NativeRegion((9.95, 10.05), (58.975, 59.025), (21, 21, 1))
         gridded = ArchGDAL.importEPSG(4326; order = :trad) do srs
             ArchGDAL.create(ArchGDAL.getdriver("Memory")) do dataset
                 ArchGDAL.createlayer(
@@ -2323,7 +2347,7 @@ end
                             ArchGDAL.setgeom!(feature, 0, ArchGDAL.createpoint(x, y))
                         end
                     end
-                    FjordSim.Bathymetry.grid_point_dataset(dataset, config)
+                    FjordSim.Bathymetry.grid_point_dataset(dataset, region)
                 end
             end
         end
@@ -2368,7 +2392,8 @@ end
             @test dataset isa FjordSim.Bathymetry.RawBathymetry
             @test size(dataset) == (50, 50, 1)
 
-            longitude, latitude, z = NCDataset(config.raw_file) do ds
+            raw_file = joinpath(dataset.default_download_directory, dataset.metadata_filename)
+            longitude, latitude, z = NCDataset(raw_file) do ds
                 Array(ds["lon"]), Array(ds["lat"]), Array(ds["z"])
             end
             inside(λ, φ, λ₁, λ₂, φ₁, φ₂) = λ₁ < λ < λ₂ && φ₁ < φ < φ₂
@@ -2398,12 +2423,8 @@ end
         contour_depth = 42.0
         contour_stride = 2
 
-        # `collect_depth_layer_coordinates!` reads the spatial filter and the contour stride off
-        # the config, so set the derived `filter_bounds` directly instead of via `native_region!`.
-        bathymetry_config = test_bathymetry_config(
-            contour_stride = contour_stride,
-            filter_bounds = (0.0, 6_500_000.0, 100_000.0, 6_700_000.0),
-        )
+        bathymetry_config = test_bathymetry_config(contour_stride = contour_stride)
+        bounds = (0.0, 6_500_000.0, 100_000.0, 6_700_000.0)
         samples = FjordSim.Bathymetry.DepthSamples()
         xs, ys, bottom_heights = samples.xs, samples.ys, samples.bottom_heights
 
@@ -2446,14 +2467,16 @@ end
                     samples,
                     dataset,
                     "dybdepunkt",
-                    bathymetry_config;
+                    bathymetry_config,
+                    bounds;
                     geometry = :point,
                 )
                 FjordSim.Bathymetry.collect_depth_layer_coordinates!(
                     samples,
                     dataset,
                     "dybdekurve",
-                    bathymetry_config;
+                    bathymetry_config,
+                    bounds;
                     geometry = :line,
                 )
             end
@@ -2886,7 +2909,7 @@ end
         @test Rivers.nve_outlet_series(glomma) ==
               [(Rivers.NVE_WATER_TEMPERATURE, "2.1087.0"), (Rivers.NVE_DISCHARGE, "2.605.0")]
         @test isempty(Rivers.nve_outlet_series(akerselva))
-        @test Rivers.nve_stations(rivers) == ["2.1087.0", "2.605.0"]
+        @test Rivers.nve_stations(Rivers.nve_outlets(rivers)) == ["2.1087.0", "2.605.0"]
 
         # Daily is the resolution the pipeline wants, since `river_series` matches by calendar date.
         url = Rivers.nve_observations_url(rivers, "2.605.0", Rivers.NVE_DISCHARGE, 2020)
@@ -3323,8 +3346,11 @@ end
             @test all(isempty(outlet.discharge_station) for outlet in outlets)
             @test isnan(outlets[1].mean_discharge)
 
-            # Memoised, so a derivation shared by every hook happens once rather than once per cell.
-            @test Rivers.nve_outlets(config) === config.discovered
+            # Every hook derives the same outlets again, and the warning is not repeated.
+            @test_logs (:warn, r"reaches the sea at 2 places") begin
+                @test isequal(Rivers.nve_outlets(config), outlets)
+                @test isequal(Rivers.nve_outlets(config), outlets)
+            end
             @test [location.name for location in river_locations(config)] ==
                   ["Storelva", "Toelva", "Lilleelva"]
 
@@ -3411,7 +3437,7 @@ end
             @test outlets[2].name == "Toelva"
             @test isempty(outlets[2].discharge_station)
 
-            @test Rivers.nve_stations(config) == ["1.2.0", "1.1.0", "2.1.0"]
+            @test Rivers.nve_stations(Rivers.nve_outlets(config)) == ["1.2.0", "1.1.0", "2.1.0"]
         end
 
         # Three ways an override list is wrong, all errors rather than warnings: each would

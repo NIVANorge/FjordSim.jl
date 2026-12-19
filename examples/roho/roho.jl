@@ -105,14 +105,14 @@ end
 Bathymetry.bathymetry_path(config::ConnectedFjords) = Bathymetry.bathymetry_path(config.source)
 Plotting.plot_path(config::ConnectedFjords) = Plotting.plot_path(config.source)
 
-"The chart's depth areas rasterized onto `config`'s native grid: `true` where the chart has sea."
-function charted_sea(config::DybdedataConfig)
+"The chart's depth areas rasterized onto `region`'s native grid: `true` where the chart has sea."
+function charted_sea(config::DybdedataConfig, region)
     return ArchGDAL.importEPSG(25833; order = :trad) do source_srs
         ArchGDAL.importEPSG(4326; order = :trad) do target_srs
             ArchGDAL.createcoordtrans(source_srs, target_srs) do transform
                 ArchGDAL.read(Bathymetry.geodatabase_path(config)) do geodatabase
                     areas = Bathymetry.find_layer(geodatabase, "dybdeareal")
-                    ArchGDAL.setspatialfilter!(areas, config.filter_bounds...)
+                    ArchGDAL.setspatialfilter!(areas, Bathymetry.filter_bounds(region)...)
                     ArchGDAL.create(ArchGDAL.getdriver("Memory")) do memory
                         ArchGDAL.createlayer(
                             name = "sea",
@@ -128,7 +128,7 @@ function charted_sea(config::DybdedataConfig)
                                     return nothing
                                 end
                             end
-                            return Bathymetry.rasterize_layer(memory, "sea", config)
+                            return Bathymetry.rasterize_layer(memory, "sea", region)
                         end
                     end
                 end
@@ -141,7 +141,7 @@ function Bathymetry.bathymetry_dataset(target_grid, config::ConnectedFjords)
     dataset = Bathymetry.bathymetry_dataset(target_grid, config.source)
     raw_file = joinpath(dataset.default_download_directory, dataset.metadata_filename)
     output = replace(raw_file, r"\.nc$" => "_charted_east_of_$(config.chart_shoreline_east_of).nc")
-    sea = charted_sea(config.source)
+    sea = charted_sea(config.source, Bathymetry.native_region(config.source, target_grid))
 
     cp(raw_file, output; force = true)
     NCDataset(output, "a") do ds

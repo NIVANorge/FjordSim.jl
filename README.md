@@ -161,7 +161,7 @@ run does without that component. So a setup names what it wants and skips the re
 
 No setup is part of the package: every one is a standalone `.jl` file whose last expression is its
 `FjordConfig`, passed by path to `--config`. A new fjord is a new file, written from scratch or built
-on another with `base = include("oslofjorden.jl")`, as the variants in `examples/oslofjorden/` are:
+on another with `setup = include("oslofjorden.jl")` and `@reset`, as `examples/oslofjorden/oslofjorden_npzd.jl` is:
 
 ```bash
 julia --project -m FjordSim run_simulation --config examples/oslofjorden/oslofjorden_npzd.jl

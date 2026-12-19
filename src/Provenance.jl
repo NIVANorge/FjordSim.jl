@@ -45,7 +45,7 @@ const COMMON_UNRECORDED_FIELDS = (
 
 The fields of `config` that do not change what a prepared file holds, as a tuple of `Symbol`s.
 Changing one does not make the file outdated. Defaults to `COMMON_UNRECORDED_FIELDS`; a config with
-more of them, such as a cache switch or a field a step fills in, returns those too.
+more of them, such as a cache switch, returns those too.
 """
 unrecorded_fields(config) = COMMON_UNRECORDED_FIELDS
 

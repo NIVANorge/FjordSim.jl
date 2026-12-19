@@ -71,7 +71,7 @@ write it as the depth mean of `u_eastward`/`v_northward`, which must then be nam
   month it touches is downloaded, its end exclusive (`coverage_months`), and the prepared axis is
   padded to its ends. Required.
 """
-mutable struct NorKystV3BoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
+struct NorKystV3BoundaryDataConfig <: AbstractNorKystBoundaryDataConfig
     data_root::String
     output_directory::String
     output_file::String

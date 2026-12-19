@@ -241,14 +241,17 @@ ecosmo_configuration = fabm_configuration(joinpath(pkgdir(NivaEcosmo), "data", "
 # This file's own data directory; `data_root` is `roho.jl`'s, whose downloads it reads.
 ecosmo_root = fjord_data_root("roho_ecosmo")
 
-# A copy of one of `roho.jl`'s components with `fields` changed.
-function changed(config; fields...)
-    copy = deepcopy(config)
-    for (field, value) in pairs(fields)
-        setproperty!(copy, field, value)
-    end
-    return copy
-end
+# `roho.jl`'s components, with their own files here and their downloads where `roho.jl` has them.
+initial_state = base.initial_state_config
+@reset initial_state.data_root = ecosmo_root
+@reset initial_state.output_directory = joinpath(data_root, initial_state.output_directory)
+
+rivers = base.river_config
+@reset rivers.data_root = ecosmo_root
+
+boundary_data = base.boundary_data_config
+@reset boundary_data.data_root = ecosmo_root
+@reset boundary_data.output_directory = joinpath(data_root, boundary_data.output_directory)
 
 physics = base.model_config
 
@@ -256,8 +259,7 @@ FjordConfig(
     grid_config = base.grid_config,
     bathymetry_config = base.bathymetry_config,
     initial_state_config = ecosmo_initial_state(
-        changed(base.initial_state_config; data_root = ecosmo_root,
-                output_directory = joinpath(data_root, base.initial_state_config.output_directory));
+        initial_state;
         sources = TopazInitialStateConfig(
             data_root = ecosmo_root,
             output_directory = "topaz_initial",
@@ -267,12 +269,11 @@ FjordConfig(
         tracers = SEA,
     ),
     river_config = ecosmo_rivers(
-        changed(base.river_config; data_root = ecosmo_root),
+        rivers,
         RIVERS,
     ),
     boundary_data_config = ecosmo_boundaries(
-        changed(base.boundary_data_config; data_root = ecosmo_root,
-                output_directory = joinpath(data_root, base.boundary_data_config.output_directory));
+        boundary_data;
         sources = TopazBoundaryDataConfig(
             data_root = ecosmo_root,
             output_directory = "topaz_daily",

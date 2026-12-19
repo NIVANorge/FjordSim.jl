@@ -715,7 +715,7 @@ Grids.domain_grid(config::SingleColumn, architecture) = ...      # new behavior
 Grids.simulation_grid(config::SingleColumn, file, architecture; open_edges = Symbol[]) = ...
 ```
 """
-Base.@kwdef mutable struct FjordConfig{
+Base.@kwdef struct FjordConfig{
     G<:AbstractGridConfig,
     B<:AbstractBathymetryConfig,
     F,

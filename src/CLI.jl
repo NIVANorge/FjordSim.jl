@@ -22,9 +22,8 @@ how every one of them is read, by `--config` and from the REPL alike.
 
 Evaluated in `Main` rather than in this module: the file's own `using FjordSim` and any helper
 bindings belong in the caller's namespace, and a bare `include` here would resolve `path`
-relative to `src/`. Each call evaluates the file afresh, so it returns a new config every time —
-the structs are mutable and `native_region!` edits the bathymetry config, so a shared instance
-would leak one step's state into the next.
+relative to `src/`. Each call evaluates the file afresh, so an edited file takes effect without a new
+session.
 """
 function fjord_config(path)
     filepath = abspath(expanduser(path))

@@ -37,10 +37,23 @@ Two ways to write one:
   sill fjords, open western, southern and northern edges), `examples/mjosa/mjosa.jl` (a closed
   freshwater lake: NVE depth-map bathymetry, no open edge, an outflowing river closing the water
   budget).
-- **As a variant of another setup**: `base = include("oslofjorden.jl")` resolves beside the
-  including file and returns that setup's config, whose fields the variant then changes or wraps
-  (`examples/oslofjorden/oslofjorden_npzd.jl`; `examples/roho/roho_ecosmo.jl`, which loads NivaEcosmo
-  and so runs in its own environment, `examples/roho/Project.toml`).
+- **As a variant of another setup**: `setup = include("oslofjorden.jl")` resolves beside the
+  including file and returns that setup's config. Configs are immutable: `@reset` makes a copy with
+  one field changed, at any depth, and gives it the old name. Everything the variant does not name
+  stays the base's, so do not build a config again by copying its fields.
+
+  ```julia
+  setup = include("oslofjorden.jl")
+  @reset setup.run_config.results_root = fjord_results_root("oslofjorden_weak_drag")
+  @reset setup.run_config.stop_date = DateTime(2025, 11, 1)
+  setup
+  ```
+
+  `@reset` does not go through a config's keyword constructor: give a value in the field's declared
+  type (`open_edges = [:south]`, not `:south`). Examples: `examples/oslofjorden/oslofjorden_npzd.jl`;
+  `examples/roho/roho_ecosmo.jl`, which loads NivaEcosmo and so runs in its own environment,
+  `examples/roho/Project.toml`.
+
   The included script's top-level names (`data_root`, `FT`) become the variant's globals too, so
   assign the variant's own after the `include`. `gcp/fjordsim-gcp` uploads every `.jl` file beside
   the config, so the include works on the VM as well.

@@ -37,11 +37,8 @@ and the lake's islands — is land (`write_lake_bathymetry`).
 - `max_island_cells`, `close_narrow_passages`, `spike_ratio`, `minimum_cell_fraction`,
   `max_slope_factor`, `preserve_sills`: the `smooth_bathymetry_gaps!` stages, as on
   `DybdedataConfig`. A lake has no open edge, so the two stages acting on one are not offered.
-
-# Fields derived from the target grid by `native_extent!`
-- `raw_file`, `longitude`, `latitude`, `size`: the raw gridded file and its region.
 """
-Base.@kwdef mutable struct NVELakeBathymetryConfig <: AbstractBathymetryConfig
+Base.@kwdef struct NVELakeBathymetryConfig <: AbstractBathymetryConfig
     data_root::String
     output_file::String
     plot_file::String
@@ -59,17 +56,11 @@ Base.@kwdef mutable struct NVELakeBathymetryConfig <: AbstractBathymetryConfig
     max_slope_factor::Float64 = 0.0
     preserve_sills::Bool = false
     regrid_cache::Bool = true
-    raw_file::String = ""
-    longitude::NTuple{2,Float64} = (0.0, 0.0)
-    latitude::NTuple{2,Float64} = (0.0, 0.0)
-    size::NTuple{3,Int} = (0, 0, 1)
 end
 
-# The download and the cache, and the fields `native_extent!` fills in.
-Provenance.unrecorded_fields(::NVELakeBathymetryConfig) = (
-    Provenance.COMMON_UNRECORDED_FIELDS...,
-    :download_directory, :regrid_cache, :raw_file, :longitude, :latitude, :size,
-)
+# The download and the cache.
+Provenance.unrecorded_fields(::NVELakeBathymetryConfig) =
+    (Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :regrid_cache)
 
 """
     bathymetry_dataset(target_grid, config::NVELakeBathymetryConfig)
@@ -78,14 +69,14 @@ Download the lake's depth map if it is not on disk, grid it onto the raw grid fo
 and return the raw file as a `RawBathymetry`.
 """
 function bathymetry_dataset(target_grid, config::NVELakeBathymetryConfig)
-    native_extent!(config, target_grid)
-    config.raw_file = joinpath(lake_directory(config), lake_raw_filename(config))
+    region = native_region(config, target_grid)
+    raw_file = joinpath(lake_directory(config), lake_raw_filename(config, region))
     fetch_lake_features(config)
 
     @info "Gridding the NVE depth map of lake $(config.lake_number)"
-    write_lake_bathymetry(config)
+    write_lake_bathymetry(raw_file, config, region)
 
-    return RawBathymetry(config)
+    return RawBathymetry(raw_file, region)
 end
 
 regrid_options(config::NVELakeBathymetryConfig) = (;
@@ -110,9 +101,9 @@ lake_directory(config::NVELakeBathymetryConfig) = joinpath(config.data_root, con
 lake_feature_path(config::NVELakeBathymetryConfig, kind) =
     joinpath(lake_directory(config), "lake_$(config.lake_number)_$(kind).geojson")
 
-function lake_raw_filename(config::NVELakeBathymetryConfig)
-    Nx, Ny, _ = config.size
-    bounds = (config.longitude..., config.latitude...)
+function lake_raw_filename(config::NVELakeBathymetryConfig, region)
+    Nx, Ny, _ = region.size
+    bounds = (region.longitude..., region.latitude...)
     label = join((replace(string(round(bound, digits = 3)), '.' => 'p') for bound in bounds), "_")
     return "nve_lake_$(config.lake_number)_$(label)_$(Nx)x$(Ny)_linear.nc"
 end
@@ -204,9 +195,9 @@ function lake_map_request(url, description)
 end
 
 """
-    write_lake_bathymetry(config::NVELakeBathymetryConfig)
+    write_lake_bathymetry(raw_file, config::NVELakeBathymetryConfig, region)
 
-Grid the downloaded depth map onto the raw grid and write it to `config.raw_file`: the depth points
+Grid the downloaded depth map onto `region`'s raw grid and write it to `raw_file`: the depth points
 and contour vertices at their depth and the outline's vertices at 0 m, linearly interpolated, then
 every cell outside the outline set to land.
 
@@ -214,8 +205,8 @@ A water cell inside a triangle of shore vertices alone interpolates to 0 m, whic
 is somewhere between the shore and the shallowest contour, so it takes half the shallowest contour's
 depth.
 """
-function write_lake_bathymetry(config::NVELakeBathymetryConfig)
-    Nx, Ny, _ = config.size
+function write_lake_bathymetry(raw_file, config::NVELakeBathymetryConfig, region)
+    Nx, Ny, _ = region.size
     samples = lake_depth_samples(config)
     length(samples) > 0 || error("NVE's lake database has no depth map for lake $(config.lake_number).")
 
@@ -229,7 +220,7 @@ function write_lake_bathymetry(config::NVELakeBathymetryConfig)
             ) do layer
                 ArchGDAL.addfielddefn!(layer, "z", ArchGDAL.OFTReal)
                 add_point_features!(layer, samples)
-                grid_point_dataset(dataset, config)
+                grid_point_dataset(dataset, region)
             end
         end
     end
@@ -237,7 +228,7 @@ function write_lake_bathymetry(config::NVELakeBathymetryConfig)
     water = ArchGDAL.read(lake_feature_path(config, :outline)) do outline
         ArchGDAL.nfeature(ArchGDAL.getlayer(outline, 0)) > 0 ||
             error("NVE's lake database has no lake number $(config.lake_number).")
-        rasterize_layer(outline, ArchGDAL.getname(ArchGDAL.getlayer(outline, 0)), config)
+        rasterize_layer(outline, ArchGDAL.getname(ArchGDAL.getlayer(outline, 0)), region)
     end
     bottom_height[.!water] .= 0
 
@@ -249,9 +240,9 @@ function write_lake_bathymetry(config::NVELakeBathymetryConfig)
           "alone are $(shore_depth) m deep"
 
     return write_raw_bathymetry(
-        config.raw_file,
-        center_coordinates(config.longitude, Nx),
-        center_coordinates(config.latitude, Ny),
+        raw_file,
+        center_coordinates(region.longitude, Nx),
+        center_coordinates(region.latitude, Ny),
         bottom_height,
     )
 end

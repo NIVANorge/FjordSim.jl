@@ -29,7 +29,7 @@ domain takes the nearest water TOPAZ has.
 - `parameters`: TOPAZ variable names to extract. Required.
 - `start_date`: The instant the state is for, independent of the run's. Required.
 """
-Base.@kwdef mutable struct TopazInitialStateConfig <: AbstractInitialStateConfig
+Base.@kwdef struct TopazInitialStateConfig <: AbstractInitialStateConfig
     data_root::String
     output_directory::String
     output_file::String = "initial_state_topaz.nc"

@@ -6,6 +6,8 @@ export
     fjord_config,
     fjord_data_root,
     fjord_results_root,
+    # makes a changed copy of a config, from Accessors
+    @reset,
     # pipeline steps
     prepare_bathymetry,
     download_observations,
@@ -70,6 +72,7 @@ export
     QuadraticBottomDrag,
     OpenLateralBoundaryFromData
 
+using Accessors: @reset
 using Oceananigans
 using Oceananigans.BoundaryConditions
 using Oceananigans.Units

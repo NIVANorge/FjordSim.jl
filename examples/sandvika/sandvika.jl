@@ -1,8 +1,7 @@
 # Sandvika: the inner Oslofjord west of Fornebu (10.45-10.62°E, 59.82-59.91°N) on 50 m cells, with
 # Sandvikfjorden, Holmenfjorden, Bærumsbassenget and the northern end of Vestfjorden. A NorKyst-800m
 # initial state, hourly NorKyst-800m data on the open southern and eastern edges, NVE rivers, NORA3
-# atmosphere, run from 1 January 2024 to 1 October 2025. Its own callback type is in
-# `sandvika_hooks.jl` beside it.
+# atmosphere, run from 1 January 2024 to 1 October 2025.
 #
 # # Preparing and running it locally
 #
@@ -49,8 +48,6 @@ using NumericalEarth: FreezingLimitedOceanTemperature
 using FjordSim.Observations: VannmiljoObservations
 using FjordSim.Validation: ValidationConfig
 using Dates: DateTime, Day, Month, Second
-
-include("sandvika_hooks.jl")
 
 data_root = fjord_data_root("sandvika")
 FT = Float32

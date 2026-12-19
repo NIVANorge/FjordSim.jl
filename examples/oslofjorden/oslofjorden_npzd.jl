@@ -22,7 +22,7 @@
 #
 #   * `river_forcing` builds a source for every model tracer the river file carries, so river nitrate
 #     enters with the same water, through the same columns, as river temperature and salinity. P, Z
-#     and D, which no river names, enter at the value of the water the river flows into.
+#     and D, which no river names, enter at zero.
 #   * `open_tracer_boundary_conditions` radiates *every* model tracer towards its own prepared
 #     series, so `OpenLateralBoundaryFromData` needs no change at all — it would in fact **error**
 #     without `south_N`, which is why the boundary append is not optional.
@@ -30,18 +30,22 @@
 # N, P, Z and D start from the same profiles, evaluated at `start_date` and given to
 # `initial_conditions` as functions of depth.
 #
-# Every file goes to this file's own data root, `fjord_data_root("oslofjorden_npzd")`, so nothing here
-# reads `oslofjorden.jl`'s data directory:
+# Every file this setup prepares goes to its own data root, `fjord_data_root("oslofjorden_npzd")`. It
+# reads `oslofjorden.jl`'s data directory only for the observations: the FerryBox files and the casts
+# `download_observations` fetches.
 #
 #   julia --project -m FjordSim prepare_bathymetry     --config examples/oslofjorden/oslofjorden_npzd.jl
+#   julia --project -m FjordSim download_observations  --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim add_rivers             --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim download_boundary_data --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim prepare_boundary_data  --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim download_atmosphere    --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim prepare_atmosphere     --config examples/oslofjorden/oslofjorden_npzd.jl
 #   julia --project -m FjordSim run_simulation         --config examples/oslofjorden/oslofjorden_npzd.jl
+#   julia --project -m FjordSim validate_simulation    --config examples/oslofjorden/oslofjorden_npzd.jl
 #
-# `add_rivers` needs `NVE_API_KEY`, exactly as `oslofjorden.jl` does.
+# `add_rivers` needs `NVE_API_KEY` and `download_observations` needs `VANNMILJO_API_KEY`, exactly as
+# for `oslofjorden.jl`.
 
 using FjordSim
 using FjordSim: BoundaryData, Rivers, Simulations, Utils
@@ -256,15 +260,15 @@ latitude `φ` (degrees) and `t` seconds into the run.
 
 Clear-sky top-of-atmosphere insolation — Cooper's (1969) declination series and the standard
 daily-mean integral over the hour angle — scaled by a constant clearness index and the PAR fraction.
-At 59.5°N it gives 110 W m⁻² at the solstice and 6 W m⁻² in January, either side of OceanBioME's
+At 59.5°N it gives 103 W m⁻² at the solstice and 6 W m⁻² in January, either side of OceanBioME's
 own 100 W m⁻² default.
 
 This is a boundary condition on OceanBioME's `PAR` field, so it runs inside a kernel: `ifelse` and
-`clamp` rather than branches, and no allocation. `t` is seconds from the run's `start_date`;
-day-of-year is taken as `t / 86400` with no offset, so this assumes `start_date` is 1 January.
+`clamp` rather than branches, and no allocation. `t` is seconds from the run's `start_date`, whose own
+day of the year is `START_DAY_OF_YEAR`.
 """
 @inline function surface_par(λ, φ, t)
-    day = t / 86400
+    day = START_DAY_OF_YEAR + t / 86400
     declination = deg2rad(23.44) * sin(2π * (day + 284) / 365)
     latitude = deg2rad(φ)
 
@@ -542,6 +546,11 @@ end
 # untouched or wraps exactly one of them, moved to this file's own data root. Built from the file
 # beside this one; `include` evaluates it afresh, so moving its configs mutates nothing shared.
 base = include("oslofjorden.jl")
+
+# Days since midnight on 1 January when the run starts, for `surface_par`. `const`, as a kernel
+# reads it.
+const START_DAY_OF_YEAR = dayofyear(base.run_config.start_date) - 1
+
 data_root = fjord_data_root("oslofjorden_npzd")
 
 bathymetry = base.bathymetry_config
@@ -590,6 +599,15 @@ boundaries = FerryBoxCorrectedBoundaries(
 
 base_run = base.run_config
 base_model = base.model_config
+
+# `oslofjorden.jl`'s callbacks, with the downslope flow moving the four new tracers too: they are
+# carried by the same water as T and S.
+with_npzd_tracers(callback) = callback
+function with_npzd_tracers(callback::DownslopeFlowWithStateUpdate)
+    (; name, tracers, friction_timescale) = callback.downslope
+    tracers = (tracers..., keys(NPZD_PROFILES)...)
+    return DownslopeFlowWithStateUpdate(DownslopeFlow(; name, tracers, friction_timescale))
+end
 
 FjordConfig(
     grid_config = base.grid_config,
@@ -654,7 +672,7 @@ FjordConfig(
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
-        callbacks = base_run.callbacks,
+        callbacks = map(with_npzd_tracers, base_run.callbacks),
         time_stepping = base_run.time_stepping,
         # A uniform T and S, plus N, P, Z and D as their profiles on `start_date`. Not
         # `oslofjorden.jl`'s `FromInitialState()`, which reads a file and does not combine with
@@ -668,4 +686,7 @@ FjordConfig(
         loops = base_run.loops,
         pickup = base_run.pickup,
     ),
+    # Scores T and S against the same casts as `oslofjorden.jl`, from the 3D snapshots.
+    observation_configs = base.observation_configs,
+    validation_config = base.validation_config,
 )

@@ -100,6 +100,7 @@ end
             :RiverMouthAdvection,
             :SurfaceLayerAdvection,
             :DownslopeFlow,
+            :DownslopeFlowWithStateUpdate,
             :SnapshotWriter,
             :FieldSnapshotWriter,
             :SurfaceSnapshotWriter,
@@ -5299,6 +5300,28 @@ end
             @test interior(model.tracers.S) == before
 
             @test_throws ArgumentError Downslope.DownslopeStep(model, (:T, :e), 1000.0)
+
+            # With a state update, the same water moves and the model's diagnosed state follows it;
+            # the hydrostatic pressure stands for that state. Without one, it is left a step behind.
+            attach_callback! = FjordSim.Simulations.attach_callback!
+            flow = DownslopeFlow(name = :downslope, tracers = (:T, :S), friction_timescale = 1000)
+            salinity[1, :, :] .= 34.0
+            pressure = model.pressure.pHY′
+            function after_callback(callback)
+                simulation = (; model = (; ocean = (; model)), callbacks = Dict{Symbol,Any}(), Δt = 60.0)
+                attach_callback!(simulation, callback, test_run_config())
+                set!(model; T = 8.0, S = salinity)
+                Oceananigans.TimeSteppers.update_state!(model)
+                simulation.callbacks[:downslope](simulation)
+                moved, diagnosed = copy(interior(model.tracers.S)), copy(interior(pressure))
+                Oceananigans.TimeSteppers.update_state!(model)
+                return moved, diagnosed, copy(interior(pressure))
+            end
+            moved, stale, current = after_callback(flow)
+            @test stale != current
+            moved_with_update, diagnosed, current = after_callback(DownslopeFlowWithStateUpdate(flow))
+            @test moved_with_update == moved
+            @test diagnosed == current
         end
     end
 

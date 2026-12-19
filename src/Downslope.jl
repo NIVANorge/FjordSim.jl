@@ -1,6 +1,6 @@
 module Downslope
 
-export DownslopeFlow
+export DownslopeFlow, DownslopeFlowWithStateUpdate
 
 using Oceananigans: Oceananigans, Callback, Center, IterationInterval, fields
 using Oceananigans.Architectures: architecture, on_architecture
@@ -8,6 +8,7 @@ using Oceananigans.BoundaryConditions: fill_halo_regions!
 using Oceananigans.Fields: interior
 using Oceananigans.Grids: inactive_node, znode
 using Oceananigans.Operators: Δxᶜᶠᶜ, Δxᶠᶜᶜ, Δyᶜᶠᶜ, Δyᶠᶜᶜ, Δzᶜᶜᶜ, Vᶜᶜᶜ
+using Oceananigans.TimeSteppers: update_state!
 using Oceananigans.Utils: launch!
 using KernelAbstractions: @kernel, @index, @Const
 using SeawaterPolynomials: ρ′
@@ -61,6 +62,23 @@ function DownslopeFlow(; name, tracers, friction_timescale)
 
     return DownslopeFlow(Symbol(name), Tuple(Symbol.(tracers)), Float64(friction_timescale))
 end
+
+"""
+    DownslopeFlowWithStateUpdate(downslope)
+
+`downslope`, a `DownslopeFlow`, followed by the ocean model's `update_state!`. It takes
+`downslope`'s name.
+
+The model computes its closure's diffusivities at the end of each step, before any callback. With a
+`DownslopeFlow` alone, the next step therefore mixes with diffusivities from the column before the
+dense water moved; with this, from the column the downslope flow left.
+"""
+struct DownslopeFlowWithStateUpdate{D<:DownslopeFlow} <: AbstractCallbackConfig
+    name::Symbol
+    downslope::D
+end
+
+DownslopeFlowWithStateUpdate(downslope::DownslopeFlow) = DownslopeFlowWithStateUpdate(downslope.name, downslope)
 
 """
     DownslopeStep
@@ -289,6 +307,29 @@ Attach the downslope flow to the coupled simulation under `callback.name`, every
 function Simulations.attach_callback!(simulation, callback::DownslopeFlow, config::AbstractRunConfig)
     step = DownslopeStep(simulation.model.ocean.model, callback.tracers, callback.friction_timescale)
     simulation.callbacks[callback.name] = Callback(step, IterationInterval(1))
+    return simulation
+end
+
+"""
+    attach_callback!(simulation, callback::DownslopeFlowWithStateUpdate, config)
+
+Attach the downslope flow and the state update after it to the coupled simulation under
+`callback.name`, every iteration.
+"""
+function Simulations.attach_callback!(
+    simulation,
+    callback::DownslopeFlowWithStateUpdate,
+    config::AbstractRunConfig,
+)
+    (; tracers, friction_timescale) = callback.downslope
+    ocean_model = simulation.model.ocean.model
+    step = DownslopeStep(ocean_model, tracers, friction_timescale)
+    function downslope_step_with_state_update!(simulation)
+        step(simulation)
+        update_state!(ocean_model)
+        return nothing
+    end
+    simulation.callbacks[callback.name] = Callback(downslope_step_with_state_update!, IterationInterval(1))
     return simulation
 end
 

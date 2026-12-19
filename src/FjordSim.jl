@@ -49,6 +49,7 @@ export
     RiverMouthAdvection,
     SurfaceLayerAdvection,
     DownslopeFlow,
+    DownslopeFlowWithStateUpdate,
     SnapshotWriter,
     FieldSnapshotWriter,
     SurfaceSnapshotWriter,

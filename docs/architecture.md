@@ -646,6 +646,8 @@ is included after `Simulations`.
   it started the step with. Each face's transport is capped so no cell of its loop exchanges more
   than a quarter of its volume per step.
 - MITgcm's `DWNSLP_drFlow` is not implemented: the flow layer is the shallow column's bottom cell.
+- **`DownslopeFlowWithStateUpdate`** wraps a `DownslopeFlow` and calls the ocean model's
+  `update_state!` after it, so the next step mixes with diffusivities from the column the flow left.
 
 ## 18. Validation (`src/Validation/`)
 

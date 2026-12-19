@@ -108,9 +108,9 @@ No built-in implementation.
 
 ### `AbstractCallbackConfig`
 
-| Hook | Status | `DownslopeFlow` | `ProgressCallback` |
-|---|---|---|---|
-| `attach_callback!` | required | ✓ | ✓ |
+| Hook | Status | `DownslopeFlow` | `DownslopeFlowWithStateUpdate` | `ProgressCallback` |
+|---|---|---|---|---|
+| `attach_callback!` | required | ✓ | ✓ | ✓ |
 
 ### `AbstractClosureConfig`
 

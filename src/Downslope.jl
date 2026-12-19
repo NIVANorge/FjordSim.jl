@@ -80,6 +80,10 @@ end
 
 DownslopeFlowWithStateUpdate(downslope::DownslopeFlow) = DownslopeFlowWithStateUpdate(downslope.name, downslope)
 
+Simulations.required_fields(callback::DownslopeFlow) = callback.tracers
+Simulations.required_fields(callback::DownslopeFlowWithStateUpdate) =
+    Simulations.required_fields(callback.downslope)
+
 """
     DownslopeStep
 

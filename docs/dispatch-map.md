@@ -111,6 +111,7 @@ No built-in implementation.
 | Hook | Status | `DownslopeFlow` | `DownslopeFlowWithStateUpdate` | `ProgressCallback` |
 |---|---|---|---|---|
 | `attach_callback!` | required | ✓ | ✓ | ✓ |
+| `FjordSim.Simulations.required_fields` | optional | ✓ | ✓ | default |
 
 ### `AbstractClosureConfig`
 
@@ -183,6 +184,7 @@ No built-in implementation.
 |---|---|---|
 | `coupled_model` | required | ✓ |
 | `model_tracers` | required | ✓ |
+| `model_field_names` | optional | ✓ |
 | `model_boundary_conditions` | optional | default |
 
 ### `AbstractObservationConfig`
@@ -248,3 +250,4 @@ No built-in implementation.
 | `FjordSim.Simulations.output_path_trait` | optional | default | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `FjordSim.Simulations.writer_keys` | optional | default | default | ✓ | default | default | default | ✓ | default |
 | `FjordSim.Simulations.station_output` | optional | default | default | ✓ | default | default | default | ✓ | default |
+| `FjordSim.Simulations.required_fields` | optional | default | ✓ | ✓ | default | ✓ | ✓ | ✓ | ✓ |

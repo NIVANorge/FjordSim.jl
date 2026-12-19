@@ -489,8 +489,10 @@ cannot be imported by a module inside it.
 
 **`build_simulation` runs in stages**, each its own function: `validate_model_inputs` (every prepared
 file exists and spans the window, before the grid is built), `simulation_grid`, `model_inputs` (the
-keywords `coupled_model` receives, each read from one component), `coupled_model` on the model config,
-then `Simulation` and the outputs. `model_inputs` dispatches on the whole setup, so it is the one
+keywords `coupled_model` receives, each read from one component), `validate_required_fields`,
+`coupled_model` on the model config, then `Simulation` and the outputs. Building the model is the slow
+stage, so what can be checked is checked before it: the writers, the callbacks, the checkpoints in
+`results_root` and the field names. `model_inputs` dispatches on the whole setup, so it is the one
 place a setup type with an input of a new kind extends. A different way of running — an ensemble, a
 nested run — is a setup type of its own overloading `run_simulation`; a run config that stores its
 values differently is a new `AbstractRunConfig` implementing the accessors. `OceanSeaIceModel` takes
@@ -537,7 +539,8 @@ built from the file forcing, never see it.
 ### `sea_ice` and `SlabSeaIce`
 
 `sea_ice` holds a built component or an `AbstractSeaIceConfig`, resolved by
-`model_sea_ice(sea_ice, grid, ocean)` whose fallback is the identity. `SlabSeaIce` is NumericalEarth's
+`model_sea_ice(sea_ice, grid, ocean)` whose fallback is the identity for a built component and an
+error for a config without the hook (`prebuilt`). `SlabSeaIce` is NumericalEarth's
 `sea_ice_simulation` without dynamics. Its arguments are fixed rather than defaulted:
 
 - `internal_heat_flux` and every scalar (ice salinity, consolidation thickness, ice and snow
@@ -555,7 +558,7 @@ reaching the ice, so a run starts at or above freezing. From then on frazil heat
 ### `closure` and `BoundarySponge`
 
 `closure` holds a built Oceananigans closure or an `AbstractClosureConfig`, resolved by
-`model_closure(closure, grid, boundary_data_config, …)` whose fallback is the identity.
+`model_closure(closure, grid, boundary_data_config, …)` with the same fallback.
 The setup's `biogeochemistry_config` is resolved the same way, by
 `model_biogeochemistry(biogeochemistry, grid)`, for biogeochemical models that need the grid.
 
@@ -601,7 +604,10 @@ The clock restarts at zero each loop; it is not monotonic over `loops * run_dura
 ### Writers and callbacks
 
 `validate_writers` rejects two checkpointing writers and two writers under one key;
-`validate_callbacks` rejects two callbacks under one name.
+`validate_callbacks` rejects two callbacks under one name. `validate_required_fields` rejects one
+whose `required_fields` names a field the model will not have, against the config's
+`model_field_names`: the velocities, the free surface, the tracers (those the closure adds included)
+and the auxiliary fields.
 
 - **`η` goes through JLD2**, not Oceananigans' NetCDF writer: `FieldSnapshotWriter`,
   `SurfaceSnapshotWriter` and `FieldStationWriter` write to JLD2. `SurfaceSnapshotWriter` writes the

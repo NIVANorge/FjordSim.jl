@@ -387,6 +387,9 @@ rather than an edit to an existing method body.
 - `model_tracers(model)`: the tracer names the model carries, as a tuple of `Symbol`s. Required —
   `build_simulation` needs them before the model exists, to pick which forcing terms to build,
   which lateral tracer boundaries to open and which state variables to read back.
+- `model_field_names(model, grid; inputs...)`: the names of the fields the ocean model will have, so
+  that a writer or callback naming another one is rejected before the model is built. `inputs` are
+  the keywords `coupled_model` receives. Optional; defaults to `nothing`, which skips that check.
 - `model_boundary_conditions(model, pieces, grid, forcing, boundary_data_config, tracers,
   boundaries)`: turn the setup's `boundary_condition_configs` tuple into the objects the model consumes.
   Optional; the default merges the pieces with `FjordSim.Utils.recursive_merge` and wraps each field
@@ -548,6 +551,8 @@ one or the ocean sub-simulation — is the method's business, not the caller's.
   tuple. Defaults to `(writer.name,)` for a writer that names a file and `()` otherwise.
 - `FjordSim.Simulations.station_output(writer)`: whether this writer records the per-station series
   `validate_simulation` scores. Defaults to `false`.
+- `FjordSim.Simulations.required_fields(writer)`: the ocean model's fields this writer needs, as a
+  tuple of `Symbol`s, checked before the model is built. Defaults to `()`.
 
 The built-in implementations are in `FjordSim.Simulations`; `docs/dispatch-map.md` lists them.
 """
@@ -571,6 +576,8 @@ diagnostic is a config choice, and a setup that wants a silent run names an empt
 - `attach_callback!(simulation, callback, config)`: attach this callback. Required. Which simulation
   it attaches to — the coupled one or the ocean sub-simulation — is the method's business, exactly
   as it is for a writer.
+- `FjordSim.Simulations.required_fields(callback)`: the ocean model's fields this callback needs, as
+  a tuple of `Symbol`s, checked before the model is built. Defaults to `()`.
 
 `FjordSim.Simulations.ProgressCallback` is the built-in implementation.
 """

@@ -4968,6 +4968,18 @@ end
         # pre-built biogeochemistry never sees the hook.
         @test isnothing(model_biogeochemistry(nothing, free_surface_grid))
 
+        # A config without the hook is an error naming the method to define, not passed on as if it
+        # were the built object.
+        @test_throws "FjordSim.Simulations.model_closure(config::HooklessClosure" model_closure(
+            HooklessClosure(), free_surface_grid, nothing, nothing,
+        )
+        @test_throws "FjordSim.Simulations.model_biogeochemistry(config::HooklessBiogeochemistry" model_biogeochemistry(
+            HooklessBiogeochemistry(), free_surface_grid,
+        )
+        @test_throws "FjordSim.Simulations.model_sea_ice(config::HooklessSeaIce" FjordSim.Simulations.model_sea_ice(
+            HooklessSeaIce(), free_surface_grid, nothing,
+        )
+
         # `run_tag` is the wall-clock launch instant, so every invocation names its own files, and moving
         # `start_date` leaves it alone. It is constant for the life of the process, since
         # `results_path`, `log_path` and the checkpointer all have to agree.
@@ -5691,6 +5703,55 @@ end
         end
     end
 
+    @testset "checks before the model build" begin
+        # Building the model is the slow stage, so a setup that cannot run is refused before it.
+        mktempdir() do tmp
+            bathymetry_config = test_bathymetry_config(data_root = tmp)
+            (; grid_config) = immersed_test_grid(
+                bathymetry_path(bathymetry_config); size = (8, 8, 4), halo = (3, 3, 3),
+            )
+            build(; kwargs...) = build_simulation(FjordConfig(;
+                grid_config,
+                bathymetry_config,
+                model_config = UnbuiltModel(),
+                boundary_condition_configs = (),
+                run_config = test_run_config(;
+                    results_root = tmp,
+                    writers = (test_snapshot_writer(),),
+                    kwargs...,
+                ),
+            ))
+            downslope(tracers) = DownslopeFlow(; name = :downslope, tracers, friction_timescale = 1000)
+
+            @test_throws "reached the model build" build()
+            @test_throws "reached the model build" build(callbacks = (downslope((:T, :S)),))
+
+            @test_throws "not_a_field" build(writers = (test_snapshot_writer(variables = (:T, :not_a_field)),))
+            @test_throws "missing_tracer" build(callbacks = (downslope((:T, :missing_tracer)),))
+            @test_throws "missing_tracer" build(
+                callbacks = (DownslopeFlowWithStateUpdate(downslope((:T, :missing_tracer))),),
+            )
+
+            touch(joinpath(tmp, FjordSim.Simulations.checkpoint_prefix(1) * "_iteration50.jld2"))
+            @test_throws "already holds checkpoints" build()
+        end
+
+        # A model config that does not state its fields is not checked here.
+        validate_required_fields = FjordSim.Simulations.validate_required_fields
+        @test isnothing(validate_required_fields(test_run_config(), nothing))
+
+        # The tracer a closure adds is a field too, also when a closure config holds that closure.
+        grid = LatitudeLongitudeGrid(CPU(), test_grid_config())
+        names(closure) = FjordSim.Simulations.model_field_names(
+            test_model_config(; closure), grid;
+            biogeochemistry = nothing, boundary_data_config = nothing, river_columns = nothing,
+        )
+        catke = CATKEVerticalDiffusivity()
+        @test :e ∉ names(nothing)
+        @test :e in names(catke)
+        @test :e in names(BoundarySponge(base = catke, width_cells = 2, viscosity = 1, diffusivity = 1))
+    end
+
     @testset "build simulation" begin
         # The "Run config" testset only reaches build_simulation's two prerequisite errors, so
         # everything past them — the HydrostaticFreeSurfaceModel, the coupled OceanSeaIceModel and the
@@ -5751,6 +5812,13 @@ end
 
             ocean_model = simulation.model.ocean.model
             @test Set(keys(ocean_model.tracers)) ⊇ Set((:T, :S))
+
+            # The names the writers are checked against before the build are the built model's own.
+            stated_names = FjordSim.Simulations.model_field_names(
+                model_config, ocean_model.grid;
+                biogeochemistry = nothing, config.boundary_data_config, river_columns = nothing,
+            )
+            @test Set(stated_names) == Set(keys(Oceananigans.fields(ocean_model)))
 
             # The coupled model must have accepted (ocean, sea_ice) in that order — the flipped call
             # throws rather than mis-assembling, so reaching here at all pins the argument order.

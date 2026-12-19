@@ -15,9 +15,10 @@ using Oceananigans.TurbulenceClosures: HorizontalScalarBiharmonicDiffusivity
 using Oceananigans.Units: day, days, hour, minute, minutes, second
 using SeawaterPolynomials.TEOS10: TEOS10EquationOfState
 using NumericalEarth: FreezingLimitedOceanTemperature
-using FjordSim.Configs: AbstractAtmosphereConfig, AbstractBathymetryConfig, AbstractFjordConfig,
-    AbstractForcingConfig, AbstractGridConfig, AbstractRiverConfig, AbstractRunConfig,
-    AbstractWriterConfig
+using FjordSim.Configs: AbstractAtmosphereConfig, AbstractBathymetryConfig,
+    AbstractBiogeochemistryConfig, AbstractClosureConfig, AbstractFjordConfig, AbstractForcingConfig,
+    AbstractGridConfig, AbstractModelConfig, AbstractRiverConfig, AbstractRunConfig,
+    AbstractSeaIceConfig, AbstractWriterConfig
 
 # Alternative config types
 
@@ -74,6 +75,19 @@ FjordSim.Configs.stop_date(config::MinimalRun) = config.last_date
 # A writer with no trait overloaded, so the "Config extensibility" testset can check every writer
 # trait's default.
 struct MinimalWriter <: AbstractWriterConfig end
+
+# Configs with no method of their required hook, as a setup that misspells one has.
+struct HooklessClosure <: AbstractClosureConfig end
+struct HooklessBiogeochemistry <: AbstractBiogeochemistryConfig end
+struct HooklessSeaIce <: AbstractSeaIceConfig end
+
+# A model config that states its fields but stops where the model would be built, so a test can tell
+# a check that runs before the model from one that runs after it.
+struct UnbuiltModel <: AbstractModelConfig end
+
+FjordSim.Simulations.model_tracers(::UnbuiltModel) = (:T, :S)
+FjordSim.Simulations.model_field_names(::UnbuiltModel, grid; inputs...) = (:u, :v, :w, :η, :T, :S)
+FjordSim.Simulations.coupled_model(::UnbuiltModel, grid; inputs...) = error("reached the model build")
 
 # A setup type of its own that delegates every component to a wrapped `FjordConfig`, so the
 # "Config extensibility" testset can check that every step reaches its components through the

@@ -210,8 +210,8 @@ each:
 
 | Supertype | Accessor | Required hooks |
 |---|---|---|
-| `AbstractCallbackConfig` | `callbacks` (a tuple) | `attach_callback!(simulation, callback, config)` |
-| `AbstractWriterConfig` | `writers` (a tuple) | `attach_writer!(simulation, writer, config, loop)`; optionally `checkpoint_trait`, `output_path_trait` and `station_output`, all defaulting to the negative. `SnapshotWriter` (NetCDF), `FieldSnapshotWriter` (JLD2, for z-reduced fields NetCDF rejects), `SurfaceSnapshotWriter` (JLD2, one level only, split into file parts), `SeaIceSnapshotWriter` (JLD2, the sea-ice model's fields) and `CheckpointWriter` are the built-ins; `StationWriter` and `FieldStationWriter`, whose `station_output` is `true`, are what `validate_simulation` scores |
+| `AbstractCallbackConfig` | `callbacks` (a tuple) | `attach_callback!(simulation, callback, config)`; optionally `required_fields` |
+| `AbstractWriterConfig` | `writers` (a tuple) | `attach_writer!(simulation, writer, config, loop)`; optionally `checkpoint_trait`, `output_path_trait` and `station_output`, all defaulting to the negative, and `required_fields`, the field names checked before the model is built. `SnapshotWriter` (NetCDF), `FieldSnapshotWriter` (JLD2, for z-reduced fields NetCDF rejects), `SurfaceSnapshotWriter` (JLD2, one level only, split into file parts), `SeaIceSnapshotWriter` (JLD2, the sea-ice model's fields) and `CheckpointWriter` are the built-ins; `StationWriter` and `FieldStationWriter`, whose `station_output` is `true`, are what `validate_simulation` scores |
 | `AbstractTimeSteppingConfig` | `time_stepping` | `attach_time_stepping!(simulation, config)`, `initial_time_step(config)` |
 | `AbstractInitialConditionsConfig` | `initial_conditions` (or a plain `NamedTuple`) | `resolve_initial_conditions(initial_conditions, grid, config, tracers)` → the `NamedTuple` `set!` takes. `config` is the whole setup, so a source reads whichever component holds its data. `FromForcing`, `FromInitialState` and `FromResults` are the built-ins |
 
@@ -235,7 +235,8 @@ latter; `model_closure`'s fallback is the identity, so the two shapes are resolv
 setup naming a plain closure needs no change and never sees the hook. `sea_ice` is the same:
 `model_sea_ice`'s fallback passes a `FreezingLimitedOceanTemperature` through.
 `model_biogeochemistry` has the same identity fallback, so a `nothing` biogeochemistry passes through. Same pattern as
-`initial_conditions` and `resolve_initial_conditions`.
+`initial_conditions` and `resolve_initial_conditions`. The fallback is for built objects only: a config
+whose type has no method of the hook is an error naming it.
 
 `model_closure` takes `boundary_data_config` as well as the grid because a closure may act on the open
 edges, which are stated only on the `AbstractBoundaryDataConfig`, and `river_columns` — what

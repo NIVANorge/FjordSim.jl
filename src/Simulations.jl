@@ -32,6 +32,8 @@ using Oceananigans.TimeSteppers: Clock, update_state!
 using Oceananigans.Grids: x_domain, y_domain, node, λnodes, φnodes, znodes, Center, Face
 using Oceananigans.Fields: location
 using Oceananigans.AbstractOperations: @at
+using Oceananigans.Biogeochemistry: biogeochemical_auxiliary_fields
+using Oceananigans.TurbulenceClosures: closure_required_tracers
 using NumericalEarth
 using NumericalEarth: TwoColorRadiation, ChlorophyllOptics, equivalent_chlorophyll
 using ClimaSeaIce: ConductiveFlux
@@ -49,6 +51,7 @@ using ..Configs:
     AbstractSeaIceConfig,
     AbstractRadiativeForcingConfig,
     AbstractClosureConfig,
+    AbstractBiogeochemistryConfig,
     AbstractWriterConfig,
     AbstractCallbackConfig,
     AbstractTimeSteppingConfig,
@@ -134,13 +137,40 @@ end
 SlabSeaIce(; ice_salinity, conductivity) = SlabSeaIce(Float64(ice_salinity), Float64(conductivity))
 
 """
+    prebuilt(component, signature)
+
+`component` as it is, which is what the identity fallbacks of `model_sea_ice`, `model_closure` and
+`model_biogeochemistry` return for an object a setup built itself.
+
+A config reaching a fallback means its type lacks the required hook `signature`, which is an error:
+the config itself would otherwise go on to a constructor that cannot use it.
+"""
+prebuilt(component, signature) = component
+
+function prebuilt(
+    config::Union{AbstractSeaIceConfig,AbstractClosureConfig,AbstractBiogeochemistryConfig},
+    signature,
+)
+    type = nameof(typeof(config))
+    method = replace(signature, "config" => "config::$type"; count = 1)
+    return throw(
+        ArgumentError(
+            "$type has no method of the required hook `$signature`. Define it as " *
+            "`FjordSim.Simulations.$method`: without the module name, a setup file defines a new " *
+            "function that nothing calls.",
+        ),
+    )
+end
+
+"""
     model_sea_ice(sea_ice, grid, ocean)
 
 The sea-ice component `coupled_model` passes to `OceanSeaIceModel`, built from a model config's
 `sea_ice` on `grid` next to the ocean simulation `ocean`. The fallback returns `sea_ice` unchanged,
-for components needing neither, such as `FreezingLimitedOceanTemperature`.
+for components needing neither, such as `FreezingLimitedOceanTemperature`. An
+`AbstractSeaIceConfig` without a method of its own is an error.
 """
-model_sea_ice(sea_ice, grid, ocean) = sea_ice
+model_sea_ice(sea_ice, grid, ocean) = prebuilt(sea_ice, "model_sea_ice(config, grid, ocean)")
 
 # Every number is in the grid's float type. `sea_ice_simulation` builds its default heat flux in
 # `Oceananigans.defaults.FloatType`, which fails against the snow slab's conductivity on a Float32
@@ -228,9 +258,11 @@ The closure `coupled_model` gives `HydrostaticFreeSurfaceModel`.
 The fallback is the identity, so anything a setup already writes — a single Oceananigans closure, or
 a tuple of them — passes through unchanged. An `AbstractClosureConfig` overloads it to build one
 from the grid, the setup's open-boundary data config, and `river_columns` — every column a river
-enters through, as `(; target_i, target_j)`, or `nothing` for a setup with no rivers.
+enters through, as `(; target_i, target_j)`, or `nothing` for a setup with no rivers. One without a
+method of its own is an error.
 """
-model_closure(closure, grid, boundary_data_config, river_columns) = closure
+model_closure(closure, grid, boundary_data_config, river_columns) =
+    prebuilt(closure, "model_closure(config, grid, boundary_data_config, river_columns)")
 
 """
     model_biogeochemistry(biogeochemistry, grid)
@@ -238,9 +270,11 @@ model_closure(closure, grid, boundary_data_config, river_columns) = closure
 The biogeochemistry `coupled_model` gives `HydrostaticFreeSurfaceModel`.
 
 The fallback is the identity, so `nothing` or a pre-built biogeochemistry passes through unchanged.
-An `AbstractBiogeochemistryConfig` overloads it to build one from the grid.
+An `AbstractBiogeochemistryConfig` overloads it to build one from the grid; one without a method of
+its own is an error.
 """
-model_biogeochemistry(biogeochemistry, grid) = biogeochemistry
+model_biogeochemistry(biogeochemistry, grid) =
+    prebuilt(biogeochemistry, "model_biogeochemistry(config, grid)")
 
 """
     BoundarySponge(; base, width_cells, viscosity, diffusivity)
@@ -638,6 +672,37 @@ model_tracers(::Nothing) = error(
     "This setup is simulated but names no `model_config`. State one on the FjordConfig, e.g. a " *
     "`CoupledHydrostaticModel`.",
 )
+
+"""
+    model_field_names(model, grid; inputs...)
+
+The names of the fields the ocean model will have, known before it is built, or `nothing` (the
+default) for a model config that does not state them. `inputs` are the keywords `coupled_model`
+receives. `validate_required_fields` checks the writers and the callbacks against them.
+"""
+model_field_names(::AbstractModelConfig, grid; inputs...) = nothing
+
+# As `Oceananigans.fields` names them. `U` and `V` are the split-explicit free surface's alone; a
+# writer naming them beside another free surface is caught when it is attached.
+function model_field_names(
+    model::CoupledHydrostaticModel,
+    grid;
+    biogeochemistry,
+    boundary_data_config,
+    river_columns,
+    inputs...,
+)
+    closure = model_closure(model.closure, grid, boundary_data_config, river_columns)
+    auxiliary_fields = get(extra_kwargs(model, :ocean_model), :auxiliary_fields, (;))
+
+    return (
+        :u, :v, :w, :η, :U, :V,
+        model_tracers(model)...,
+        closure_required_tracers(closure)...,
+        keys(auxiliary_fields)...,
+        keys(biogeochemical_auxiliary_fields(biogeochemistry))...,
+    )
+end
 
 """
 The wall-clock instant this process started, as the fragment `run_tag` names a run's files with.
@@ -1162,6 +1227,48 @@ function validate_callbacks(config::AbstractRunConfig)
             "name replace each other and only the last one fires.",
         ),
     )
+
+    return nothing
+end
+
+"""
+    required_fields(config)
+
+The fields of the ocean model a writer or a callback needs, as a tuple of `Symbol`s. Empty by
+default.
+"""
+required_fields(::AbstractWriterConfig) = ()
+required_fields(::AbstractCallbackConfig) = ()
+required_fields(
+    writer::Union{
+        SnapshotWriter,
+        FieldSnapshotWriter,
+        SurfaceSnapshotWriter,
+        StationWriter,
+        FieldStationWriter,
+        SectionWriter,
+    },
+) = writer.variables
+
+"""
+    validate_required_fields(config, available)
+
+Reject a writer or a callback that needs a field not in `available`, the names `model_field_names`
+gives, before the model is built. `nothing` checks nothing here; a writer is then checked when it is
+attached.
+"""
+validate_required_fields(config::AbstractRunConfig, ::Nothing) = nothing
+
+function validate_required_fields(config::AbstractRunConfig, available)
+    for output in (writers(config)..., callbacks(config)...)
+        unknown = setdiff(required_fields(output), available)
+        isempty(unknown) || throw(
+            ArgumentError(
+                "$(nameof(typeof(output))) :$(output.name) names $(join(unknown, ", ")), which the " *
+                "model does not have. Available: $(join(unique(available), ", ")).",
+            ),
+        )
+    end
 
     return nothing
 end
@@ -2601,9 +2708,9 @@ build_simulation(config::AbstractFjordConfig) = assemble_simulation(run_config(c
 
 `build_simulation`'s work, in stages, each its own function: check the prerequisites
 (`validate_model_inputs`), build the grid, gather everything the model is built from
-(`model_inputs`), build the model (`coupled_model`, on the model config), wrap it in a
-`Simulation`, and attach the outputs. The run config `run` is read only through its accessors, and
-the rest of the setup through its own.
+(`model_inputs`), check the fields the outputs need (`validate_required_fields`), build the model
+(`coupled_model`, on the model config), wrap it in a `Simulation`, and attach the outputs. The run
+config `run` is read only through its accessors, and the rest of the setup through its own.
 
 Every input comes from the setup's own prepared files, and a missing one is reported naming the step
 that writes it, rather than as a read error from deep inside NetCDF. Note that `pickup` supersedes the
@@ -2617,6 +2724,9 @@ function assemble_simulation(run::AbstractRunConfig, config)
     loops(run) >= 1 || throw(ArgumentError("loops must be at least 1, got $(loops(run))"))
     validate_writers(run)
     validate_callbacks(run)
+    # The loop `run_simulation` will start at. Found before anything is built, because a results
+    # directory holding another run's checkpoints is refused here.
+    start_loop = resume_loop(run)
     validate_model_inputs(config, run)
 
     grid = simulation_grid(
@@ -2628,14 +2738,15 @@ function assemble_simulation(run::AbstractRunConfig, config)
     # `NetCDFWriter` only creates the `dir` keyword it is not given.
     mkpath(results_root(run))
 
-    model = coupled_model(model_config(config), grid; model_inputs(config, grid, run)...)
+    inputs = model_inputs(config, grid, run)
+    validate_required_fields(run, model_field_names(model_config(config), grid; inputs...))
+    model = coupled_model(model_config(config), grid; inputs...)
     simulation = Simulation(model; Δt = initial_time_step(time_stepping(run)), stop_time = run_duration(run))
 
     attach_callbacks!(simulation, run)
 
-    # For the loop `run_simulation` will start at, not unconditionally the first: a resumed run has
-    # to write into the loop it left off in, and to checkpoint under that loop's prefix.
-    start_loop = resume_loop(run)
+    # For `start_loop`, not unconditionally the first: a resumed run has to write into the loop it
+    # left off in, and to checkpoint under that loop's prefix.
     attach_writers!(simulation, run, start_loop)
 
     @info "Run $(run_tag(run)): output to $(join(loop_output_paths(run, start_loop), ", "))"

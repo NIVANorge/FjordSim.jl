@@ -82,13 +82,15 @@ using ..Configs:
 using ..Utils: progress, cell_advection_timescale_coupled_model
 using ..Observations: Station, station_tag, haversine_distance
 using ..Grids: simulation_grid, open_edges
-using ..Atmospheres: prescribed_atmosphere, prescribed_radiation, atmosphere_date_range
+using ..Atmospheres: atmosphere_date_range, atmosphere_path, atmosphere_settings,
+    prescribed_atmosphere, prescribed_radiation
 using ..Regridding: interpolation_architecture, column_wet_levels
-using ..Bathymetry: resolve_bathymetry_file
+using ..Bathymetry: bathymetry_path, bathymetry_settings, resolve_bathymetry_file
+using ..Provenance: dataset_settings, validate_prepared_files, write_setup_record
 using ..Forcing: simulation_forcing, forcing_date_range, forcing_path
 using ..InitialState: INITIAL_STATE_DATE_ATTRIBUTE, initial_state_path
 using ..Rivers: river_forcing, river_date_range, read_river_columns, combine_forcing, river_forcing_path
-using ..BoundaryData: boundary_series, boundary_date_range
+using ..BoundaryData: boundary_data_path, boundary_date_range, boundary_series
 using ..BoundaryConditions: model_boundary_conditions
 using ..AdvectionSchemes: model_tracer_advection
 
@@ -2686,6 +2688,14 @@ function restart_loop!(simulation, config::AbstractRunConfig, loop)
 end
 
 """
+    setup_record_path(run)
+
+Where a run's setup is saved: `setup_<run tag>.txt` under `results_root`, beside the snapshots and
+the log that carry the same tag.
+"""
+setup_record_path(run::AbstractRunConfig) = joinpath(results_root(run), "setup_$(run_tag(run)).txt")
+
+"""
     build_simulation(config)
 
 Assemble the simulation a setup describes, with its writers, callbacks and time stepping attached,
@@ -2708,9 +2718,10 @@ build_simulation(config::AbstractFjordConfig) = assemble_simulation(run_config(c
 
 `build_simulation`'s work, in stages, each its own function: check the prerequisites
 (`validate_model_inputs`), build the grid, gather everything the model is built from
-(`model_inputs`), check the fields the outputs need (`validate_required_fields`), build the model
-(`coupled_model`, on the model config), wrap it in a `Simulation`, and attach the outputs. The run
-config `run` is read only through its accessors, and the rest of the setup through its own.
+(`model_inputs`), check the fields the outputs need (`validate_required_fields`), save the setup
+beside the results (`write_setup_record`), build the model (`coupled_model`, on the model config),
+wrap it in a `Simulation`, and attach the outputs. The run config `run` is read only through its
+accessors, and the rest of the setup through its own.
 
 Every input comes from the setup's own prepared files, and a missing one is reported naming the step
 that writes it, rather than as a read error from deep inside NetCDF. Note that `pickup` supersedes the
@@ -2740,6 +2751,7 @@ function assemble_simulation(run::AbstractRunConfig, config)
 
     inputs = model_inputs(config, grid, run)
     validate_required_fields(run, model_field_names(model_config(config), grid; inputs...))
+    write_setup_record(setup_record_path(run), config)
     model = coupled_model(model_config(config), grid; inputs...)
     simulation = Simulation(model; Δt = initial_time_step(time_stepping(run)), stop_time = run_duration(run))
 
@@ -2759,7 +2771,8 @@ end
 """
     validate_model_inputs(config, run)
 
-Check every prepared file the model reads exists and spans the run window, before the grid is built.
+Check every prepared file the model reads exists, was made with the settings the setup has
+(`prepared_files`) and spans the run window, before the grid is built.
 
 One window, not `loops` of them: every repetition replays the same interval, so what the prepared
 files have to span does not grow with the loop count. Each check goes through a hook on its own
@@ -2771,6 +2784,8 @@ function validate_model_inputs(config::AbstractFjordConfig, run)
     river_file = resolve_river_file(rivers)
     first_date = start_date(run)
     last_date = stop_date(run)
+
+    validate_prepared_files(prepared_files(config, run))
 
     validate_time_coverage(
         "forcing $forcing_file",
@@ -2803,6 +2818,46 @@ function validate_model_inputs(config::AbstractFjordConfig, run)
 
     return nothing
 end
+
+"""
+    prepared_files(config, run)
+
+The prepared files the run reads, as `FjordSim.Provenance.validate_prepared_files` takes them: the
+step that writes each, its path and the settings it should have been made with, in the order the
+steps run. The initial state only for a run that starts from it.
+"""
+function prepared_files(config::AbstractFjordConfig, run)
+    grid = grid_config(config)
+    bathymetry = bathymetry_config(config)
+    on_grid = bathymetry_settings(grid, bathymetry, boundary_data_config(config))
+    atmosphere = atmosphere_config(config)
+
+    return [
+        (; step = "prepare_bathymetry", filepath = bathymetry_path(bathymetry), settings = on_grid)
+        prepared_file("prepare_forcing", forcing_path, forcing_config(config), on_grid)
+        prepared_file(
+            "prepare_initial_state", initial_state_path,
+            initial_state_source(initial_conditions(run), config), on_grid,
+        )
+        prepared_file("add_rivers", river_forcing_path, river_config(config), on_grid)
+        prepared_file("prepare_boundary_data", boundary_data_path, boundary_data_config(config), on_grid)
+        prepared_atmosphere(grid, atmosphere)
+    ]
+end
+
+prepared_file(step, path, ::Nothing, on_grid) = []
+prepared_file(step, path, dataset, on_grid) =
+    [(; step, filepath = path(dataset), settings = dataset_settings(on_grid, dataset))]
+
+prepared_atmosphere(grid, ::Nothing) = []
+prepared_atmosphere(grid, atmosphere) = [(;
+    step = "prepare_atmosphere",
+    filepath = atmosphere_path(atmosphere),
+    settings = atmosphere_settings(grid, atmosphere),
+)]
+
+initial_state_source(initial_conditions, config) = nothing
+initial_state_source(::FromInitialState, config) = initial_state_config(config)
 
 """
     model_inputs(config, grid, run)

@@ -71,6 +71,7 @@ and hands them to the work function, which dispatches on them.
 | `prescribed_atmosphere` | only if the setup is simulated | ✓ |
 | `prescribed_radiation` | only if the setup is simulated | ✓ |
 | `atmosphere_date_range` | optional | ✓ |
+| `FjordSim.Provenance.unrecorded_fields` | optional | — |
 
 ### `AbstractBathymetryConfig`
 
@@ -79,6 +80,7 @@ and hands them to the work function, which dispatches on them.
 | `bathymetry_dataset` | required | ✓ | ✓ |
 | `regrid_options` | optional | ✓ | ✓ |
 | `smoothing_options` | optional | ✓ | ✓ |
+| `FjordSim.Provenance.unrecorded_fields` | optional | ✓ | ✓ |
 
 ### `AbstractBiogeochemistryConfig`
 
@@ -105,6 +107,7 @@ No built-in implementation.
 | `boundary_date_range` | optional | default | default | default | default |
 | `boundary_source_slab` | optional | ✓ | default | default | default |
 | `boundary_record_spacing` | optional | default | default | default | ✓ |
+| `FjordSim.Provenance.unrecorded_fields` | optional | — | — | — | — |
 
 ### `AbstractCallbackConfig`
 
@@ -149,6 +152,7 @@ No built-in implementation.
 | `fetch_forcing` | only if it downloads | ✓ | ✓ |
 | `simulation_forcing` | optional | default | default |
 | `forcing_date_range` | optional | default | default |
+| `FjordSim.Provenance.unrecorded_fields` | optional | — | — |
 
 ### `AbstractFreeSurfaceConfig`
 
@@ -162,6 +166,7 @@ No built-in implementation.
 |---|---|---|
 | `domain_grid` | required | ✓ |
 | `simulation_grid` | required | ✓ |
+| `FjordSim.Provenance.unrecorded_fields` | optional | ✓ |
 
 ### `AbstractInitialConditionsConfig`
 
@@ -177,6 +182,7 @@ No built-in implementation.
 | `initial_state_source_grid` | required | ✓ | ✓ | ✓ |
 | `initial_state_variable_names` | required | ✓ | ✓ | ✓ |
 | `fetch_initial_state` | only if it downloads | ✓ | ✓ | ✓ |
+| `FjordSim.Provenance.unrecorded_fields` | optional | — | — | — |
 
 ### `AbstractModelConfig`
 
@@ -212,6 +218,7 @@ No built-in implementation.
 | `fetch_rivers` | only if it downloads | ✓ |
 | `river_search_radius` | optional | default |
 | `river_maximum_inflow_velocity` | optional | default |
+| `FjordSim.Provenance.unrecorded_fields` | optional | ✓ |
 
 ### `AbstractRunConfig`
 

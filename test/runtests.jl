@@ -1172,6 +1172,102 @@ end
     end
 end
 
+@testset "Provenance" begin
+    Provenance = FjordSim.Provenance
+    settings = Provenance.settings
+    lines(component; kwargs...) = settings("component", component; kwargs...)
+
+    @testset "what counts as a setting" begin
+        config = test_bathymetry_config()
+        @test lines(config) == lines(test_bathymetry_config())
+        @test lines(config) != lines(test_bathymetry_config(minimum_depth = config.minimum_depth + 1))
+
+        # Where the files are does not change what is in them, nor do the fields a step fills in.
+        @test lines(config) == lines(test_bathymetry_config(data_root = "elsewhere", output_file = "other.nc"))
+        config.raw_file = "raw.nc"
+        config.longitude = (1.0, 2.0)
+        @test lines(config) == lines(test_bathymetry_config())
+
+        # The period is compared with the file's own dates instead.
+        @test lines(test_atmosphere_config()) == lines(test_atmosphere_config(stop_date = DateTime(2030)))
+        @test lines(test_atmosphere_config()) != lines(test_atmosphere_config(padding = 0.75))
+
+        grid = test_grid_config()
+        @test !any(contains("halo"), first.(lines(grid)))
+        @test any(contains("halo"), first.(lines(grid; complete = true)))
+    end
+
+    @testset "nested and unordered values" begin
+        nested(depth) = (; source = (; caps = [(; depth, name = "sill")]), missing_value = NaN)
+        @test lines(nested(1.0)) == lines(nested(1.0))
+        @test only(setdiff(lines(nested(2.0)), lines(nested(1.0)))) ==
+              ("component.source.caps[1].depth" => "2.0")
+        @test lines(Dict("a" => 1, "b" => 2)) == lines(Dict("b" => 2, "a" => 1))
+
+        # The same data directory on another machine.
+        @test lines((; directory = "/one/casts")) == lines((; directory = "/two/casts"))
+    end
+
+    @testset "prepared files" begin
+        mktempdir() do tmp
+            prepared(name, settings) = (; step = "prepare_$name", filepath = joinpath(tmp, "$name.nc"), settings)
+            create(name) = close(NCDataset(joinpath(tmp, "$name.nc"), "c"))
+            validate = Provenance.validate_prepared_files
+
+            made_with = ["grid.size" => "[4, 5, 6]", "dataset.source" => "\"Vannmiljø = målt\""]
+            create("rivers")
+            Provenance.record_settings(joinpath(tmp, "rivers.nc"), made_with)
+            @test Provenance.stored_settings(joinpath(tmp, "rivers.nc")) == made_with
+            @test_logs @test isnothing(validate([prepared("rivers", made_with)]))
+
+            changed = ["grid.size" => "[4, 5, 7]", made_with[2]]
+            failure = try
+                validate([prepared("rivers", changed)])
+            catch exception
+                sprint(showerror, exception)
+            end
+            @test occursin("grid.size: prepared with [4, 5, 6], the setup has [4, 5, 7]", failure)
+            @test occursin("Re-run, in this order: prepare_rivers", failure)
+            @test !occursin("dataset.source", failure)
+
+            # What cannot be compared is a warning: no settings at all, or a setting the file lacks.
+            create("forcing")
+            @test isempty(Provenance.stored_settings(joinpath(tmp, "forcing.nc")))
+            @test_logs (:warn, r"prepare_forcing") validate([prepared("forcing", made_with)])
+            @test_logs (:warn, r"prepare_rivers") validate([prepared("rivers", [made_with; "new" => "1"])])
+
+            # A missing file is reported by the check that needs it.
+            @test_logs @test isnothing(validate([prepared("atmosphere", made_with)]))
+        end
+    end
+
+    @testset "run record" begin
+        rivers = NVERiversConfig(
+            data_root = tempdir(), start_date = DateTime(2020), stop_date = DateTime(2021),
+            outlets = NVERiver[], maximum_inflow_velocity = 0.01, api_key = "SECRET-KEY",
+        )
+        before = lines(rivers)
+        rivers.discovered = [NVERiver(vassdragsnr = "1.A", discharge_station = "1.1.0")]
+        @test lines(rivers) == before
+
+        mktempdir() do tmp
+            record = Provenance.write_setup_record(
+                joinpath(tmp, "setup.txt"),
+                FjordConfig(
+                    grid_config = test_grid_config(),
+                    bathymetry_config = test_bathymetry_config(),
+                    river_config = rivers,
+                ),
+            )
+            text = read(record, String)
+            @test occursin("commit ", text)
+            @test occursin("setup.river_config.maximum_inflow_velocity = 0.01", text)
+            @test !occursin("SECRET-KEY", text)
+        end
+        @test !any(contains("SECRET-KEY"), last.([before; lines(rivers; complete = true)]))
+    end
+end
+
 @testset "Dispatch map" begin
     # `docs/dispatch-map.md` is generated from the hooks each supertype's docstring lists and the
     # methods the package defines, so a changed hook, implementation or step leaves it stale.
@@ -5653,6 +5749,23 @@ end
             setup = FjordConfig(; grid_config, bathymetry_config, initial_state_config = config, run_config)
             @test download_initial_state(setup) == downloaded
             @test prepare_initial_state(setup).date == DateTime(2020, 1, 1, 12)
+            # What the step stores is what a run expects. The initial state takes the bathymetry's
+            # settings from its file, so one made on an outdated bathymetry is refused as well.
+            from_state = test_run_config(results_root = tmp, initial_conditions = FromInitialState())
+            validate() = FjordSim.Provenance.validate_prepared_files(
+                FjordSim.Simulations.prepared_files(setup, from_state),
+            )
+            stamp_bathymetry(bathymetry) = FjordSim.Provenance.record_settings(
+                bathymetry_path(bathymetry_config),
+                FjordSim.Bathymetry.bathymetry_settings(grid_config, bathymetry, nothing),
+            )
+            stamp_bathymetry(bathymetry_config)
+            prepare_initial_state(setup)
+            @test_logs @test isnothing(validate())
+            stamp_bathymetry(test_bathymetry_config(data_root = tmp, minimum_depth = 99.0))
+            prepare_initial_state(setup)
+            stamp_bathymetry(bathymetry_config)
+            @test_throws "in this order: prepare_initial_state." validate()
             # Independent of the run config, so a setup naming none prepares it just the same.
             @test prepare_initial_state(
                 FjordConfig(; grid_config, bathymetry_config, initial_state_config = config),
@@ -5731,6 +5844,21 @@ end
             @test_throws "missing_tracer" build(
                 callbacks = (DownslopeFlowWithStateUpdate(downslope((:T, :missing_tracer))),),
             )
+
+            # The setup is saved before the model is built, so a run that fails there has it too.
+            @test any(startswith("setup_"), readdir(tmp))
+
+            # A bathymetry made with other settings than the setup has is refused, naming the step.
+            made_from(; kwargs...) = FjordSim.Bathymetry.bathymetry_settings(
+                grid_config, test_bathymetry_config(; data_root = tmp, kwargs...), nothing,
+            )
+            stamp(settings) = FjordSim.Provenance.record_settings(bathymetry_path(bathymetry_config), settings)
+            stamp(made_from())
+            @test_logs min_level = Base.CoreLogging.Warn @test_throws "reached the model build" build()
+            stamp(made_from(minimum_depth = bathymetry_config.minimum_depth + 1))
+            @test_throws "bathymetry.minimum_depth" build()
+            @test_throws "prepare_bathymetry" build()
+            stamp(made_from())
 
             touch(joinpath(tmp, FjordSim.Simulations.checkpoint_prefix(1) * "_iteration50.jld2"))
             @test_throws "already holds checkpoints" build()

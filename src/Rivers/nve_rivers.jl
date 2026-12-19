@@ -274,6 +274,11 @@ Base.@kwdef mutable struct NVERiversConfig <: AbstractRiverConfig
     maximum_inflow_velocity::Float64
 end
 
+# The requests, and the field `nve_outlets` fills in.
+Provenance.unrecorded_fields(::NVERiversConfig) = (
+    Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :base_url, :map_url, :discovered,
+)
+
 """
     nve_outlet(config, id)
 

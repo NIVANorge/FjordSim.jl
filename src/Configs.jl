@@ -15,6 +15,9 @@ grid.
   runs on, with the processed bathymetry immersed into it and `Open` on the lateral `open_edges`.
   Required. `build_simulation` and every step that regrids onto the model grid read it back through
   this.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 Both name a *role* rather than a result type, so a config describing a rectilinear, single-column
 or curvilinear grid can implement them, the return type being the subtype's.
@@ -43,6 +46,9 @@ and the pipeline that turns it into a processed FjordSim bathymetry NetCDF.
   `spike_ratio`, `minimum_cell_fraction`, `max_slope_factor` (plus `minimum_depth`, which the
   slope limiter must not undo) and `preserve_sills`. Optional, defaults to `(;)`, leaving only the
   topological cleanup every source gets.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.Bathymetry.DybdedataConfig` is the built-in implementation, for Geonorge Sjøkart
 Dybdedata; `src/Bathymetry/geonorge.jl` is the template to copy for a new source.
@@ -109,6 +115,9 @@ the domain is open.
   from the prepared NetCDF. The mirror of `atmosphere_date_range`, and a source that overrode
   `simulation_forcing` to read a different layout overrides this too — otherwise
   `validate_time_coverage` would check its coverage with a reader it does not use.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.Forcing.NorKystConfig` is the built-in implementation, for NorKyst-800m;
 `src/Forcing/norkyst.jl` is the template to copy for a new dataset.
@@ -145,6 +154,9 @@ that is not the run's.
 - `initial_state_variable_names(config)`: source variable name => FjordSim state name. Required.
 - `fetch_initial_state(target_grid, config, date)`: fetch the record for `date`. Only if it
   downloads.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.InitialState.NorKystInitialStateConfig` is the built-in implementation, for one day of
 NorKyst-800m; `src/InitialState/norkyst_initial_state.jl` is the template to copy for a new dataset.
@@ -189,6 +201,9 @@ with no interior forcing.
   defaults to `config.search_radius`.
 - `river_maximum_inflow_velocity(config)`: in m/s. Optional, defaults to
   `config.maximum_inflow_velocity`.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.Rivers.NVERiversConfig` is the built-in implementation: it discovers river mouths from
 NVE's map services and reads observed discharge and water temperature from NVE's HydAPI, which needs
@@ -251,6 +266,9 @@ edge is a set of new variables in the same file rather than a new file or a form
   is, when the source states it along its own grid axes rather than eastward/northward.
 - `boundary_record_spacing(config)`: the prepared file's time spacing. Optional; defaults to an
   hour, which resolves the tide. A source without one, published coarser, keeps its own.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.BoundaryData.NorKystBoundaryDataConfig` is the built-in implementation, for MET Norway's hourly
 NorKyst-800m collection; `src/Boundaries/BoundaryData/norkyst_boundary_data.jl` is the template to copy
@@ -297,6 +315,9 @@ interpolates between them — so it only has to cover the ocean domain with a ma
   Only if the setup is simulated.
 - `atmosphere_date_range(config)`: first and last date of the prepared file, for
   `build_simulation`'s coverage check. Optional; the default is `nothing`, which skips the check.
+- `FjordSim.Provenance.unrecorded_fields(config)`: the fields that do not change the prepared file.
+  Changing any other field makes a run refuse the file until its step is run again. Optional;
+  defaults to the paths, the endpoints and the period.
 
 `FjordSim.Atmospheres.NORA3Config` is the built-in implementation, for the MET Norway NORA3
 reanalysis; `src/Atmospheres/nora3_source.jl` is the template to copy for a new dataset.

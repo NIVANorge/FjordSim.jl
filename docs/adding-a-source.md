@@ -49,6 +49,20 @@ Both are declared in `Grids`, which is included before every pipeline, since `Ba
 `Atmospheres`, `Forcing`, `Rivers` and `BoundaryData` all call `domain_grid`. Neither names a result type, so a grid that is not a
 `LatitudeLongitudeGrid` can implement them.
 
+**One optional hook is the same for every source**: `Provenance.unrecorded_fields(config)`, the fields that do
+not change the prepared file. Each prepare step stores the config's other fields in the file, and a
+run refuses the file when one of them has changed. The default, `COMMON_UNRECORDED_FIELDS`, has the
+paths, endpoints, `architecture` and the period. Add a cache directory, a request setting and any
+field a step fills in:
+
+```julia
+Provenance.unrecorded_fields(::MyRivers) =
+    (Provenance.COMMON_UNRECORDED_FIELDS..., :download_directory, :discovered)
+```
+
+A config with a secret under another name than `api_key` also adds a `Provenance.secret_fields` method,
+which keeps it out of every file.
+
 Bathymetry — `AbstractBathymetryConfig`, consumed by `prepare_bathymetry`:
 
 | Hook | Required | Default |

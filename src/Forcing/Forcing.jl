@@ -25,6 +25,7 @@ using ..Utils: coverage_months, coverage_window, month_span
 using ..Grids: domain_grid, open_edges, simulation_grid
 using ..Plotting: Plotting, plot_forcing
 using ..Bathymetry: resolve_bathymetry_file
+using ..Provenance: dataset_settings, record_settings, stored_settings
 using ..Regridding:
     Regridding,
     native_times_to_seconds,
@@ -541,8 +542,11 @@ function regrid_forcing(
     forcing_config::AbstractForcingConfig,
     boundary_data_config,
 )
-    grid = simulation_grid(grid_config, resolve_bathymetry_file(bathymetry_config), CPU())
+    bathymetry_file = resolve_bathymetry_file(bathymetry_config)
+    grid = simulation_grid(grid_config, bathymetry_file, CPU())
+    made_from = dataset_settings(stored_settings(bathymetry_file), forcing_config)
     result = regrid_forcing(grid, forcing_config; edges = open_edges(boundary_data_config))
+    record_settings(result.output_file, made_from)
     plot_file = plot_forcing(grid, forcing_config, forcing_path(forcing_config))
 
     @info "Prepared variables: $(join(result.variables, ", "))"

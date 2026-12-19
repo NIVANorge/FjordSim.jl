@@ -80,6 +80,7 @@ using Adapt
 
 include("Configs.jl")
 include("Utils.jl")
+include("Provenance.jl")
 # Grids comes before every pipeline: each builds its target grid with `domain_grid`, and most read
 # the edge vocabulary.
 include("Grids.jl")

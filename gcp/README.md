@@ -320,6 +320,9 @@ directory").
 the package versions on the machine that built it. The trade-off is that an image cannot be rebuilt
 from a clean clone.
 
+`build_image.sh` also passes the git commit into the image. Each run writes it, with every value of its
+setup, to `setup_<run_tag>.txt` in the results directory.
+
 ## Notes
 
 - The `Scratch.jl` bathymetry cache (`src/Bathymetry/geonorge.jl`) lives in the Julia depot inside

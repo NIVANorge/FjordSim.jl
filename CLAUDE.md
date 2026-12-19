@@ -44,11 +44,12 @@ option and is required. From the REPL each step is a function of the same name o
 - **One run per results directory.** Checkpoints carry no run tag. A finished run is archived as
   `<name>_<YYYY-MM-DD>`, in the bucket and locally, and the next run — rerun, test or changed
   parameter — uses the same config file, edited, not a new one. Procedure in `docs/running.md`.
-- **Prepared files go stale silently.** Changing a dataset config's `start_date`/`stop_date` or
-  `z_faces`/`size`/a bathymetry knob does nothing until the listed steps are re-run —
-  `simulation_grid` reads `bathymetry.nc`, not the config. Each dataset config states its own
-  period; only the run reads them all, and checks its own window lies inside each. Lists in
-  `docs/running.md`.
+- **A changed config needs its prepare steps re-run.** Changing `z_faces`/`size`/a bathymetry knob or
+  a dataset config's setting does nothing until they are: `simulation_grid` reads `bathymetry.nc`,
+  not the config. Each prepared file stores the settings it was made with, and `build_simulation`
+  refuses one whose settings differ from the setup's, naming the steps to run; a file that stores
+  none gets only a warning. Each dataset config states its own period; only the run reads them all,
+  and checks its own window lies inside each. Lists in `docs/running.md`.
 
 ## Branches
 
@@ -94,52 +95,54 @@ The modules, in `include` order from `src/FjordSim.jl`:
    accessors, and `FjordConfig`.
 2. **Utils** (`src/Utils.jl`) — `progress` callback, `recursive_merge`, time-step helpers,
    `coverage_window`, `fjord_data_root`/`fjord_results_root`.
-3. **Grids** (`src/Grids.jl`) — `EvenGrid`, the `domain_grid`/`simulation_grid` hooks, and the edge
+3. **Provenance** (`src/Provenance.jl`) — the settings a prepared file was made with: stored in the
+   file, compared by `build_simulation`; and the record of the setup and commit each run writes.
+4. **Grids** (`src/Grids.jl`) — `EvenGrid`, the `domain_grid`/`simulation_grid` hooks, and the edge
    vocabulary (`LATERAL_EDGES`, `open_edges`).
-4. **Plotting** (`src/Plotting.jl`) — one `plot_*` function per pipeline, dispatching on config
+5. **Plotting** (`src/Plotting.jl`) — one `plot_*` function per pipeline, dispatching on config
    supertypes, and the `plot_path` generic each pipeline adds a method to.
-5. **Bathymetry** (`src/Bathymetry/`) — `prepare_bathymetry` and the nine-stage
+6. **Bathymetry** (`src/Bathymetry/`) — `prepare_bathymetry` and the nine-stage
    `smooth_bathymetry_gaps!` pipeline (order is forced; see the doc before reordering).
-6. **Regridding** (`src/Regridding.jl`) — the core `Forcing`, `InitialState` and `BoundaryData`
+7. **Regridding** (`src/Regridding.jl`) — the core `Forcing`, `InitialState` and `BoundaryData`
    share: source records and time axes, water masks, the projected source grid and its rotation,
    the interpolation kernel, and the prepared files' layout.
-7. **Atmosphere** (`src/Atmospheres/`) — `prepare_atmosphere`, NORA3 read/download.
-8. **Data sources** (`src/DataSources/`) — the datasets the adapters share: NorKyst-800m
+8. **Atmosphere** (`src/Atmospheres/`) — `prepare_atmosphere`, NORA3 read/download.
+9. **Data sources** (`src/DataSources/`) — the datasets the adapters share: NorKyst-800m
    (`NorKyst.jl`: endpoints, variable names, source grid, subset download) and TOPAZ5-ECOSMO
    (`Topaz.jl`, biogeochemistry for the initial-state and boundary adapters).
-9. **Observations** (`src/Observations/`) — `Station`, the observation sources
+10. **Observations** (`src/Observations/`) — `Station`, the observation sources
    (`KartverketSeaLevel`, `VannmiljoObservations`, `CsvObservations`), the one file layout they all
    write and read, and `download_observations`, which fetches the setup's `observation_configs` over
    its grid's box.
-10. **Forcing** (`src/Forcing/`) — the interior forcing pipeline (`prepare_forcing`,
+11. **Forcing** (`src/Forcing/`) — the interior forcing pipeline (`prepare_forcing`,
     `download_forcing`) and its NorKyst adapters.
-11. **Initial state** (`src/InitialState/`) — `download_initial_state`, `prepare_initial_state`:
+12. **Initial state** (`src/InitialState/`) — `download_initial_state`, `prepare_initial_state`:
     one source record at its config's `start_date` for `FromInitialState`, and its NorKyst adapter.
-12. **Rivers** (`src/Rivers/`) — the river pipeline (`add_rivers`) and its NVE adapter.
-13. **Boundary conditions** (`src/Boundaries/BoundaryConditions/`) — the `boundary_condition_sides`
+13. **Rivers** (`src/Rivers/`) — the river pipeline (`add_rivers`) and its NVE adapter.
+14. **Boundary conditions** (`src/Boundaries/BoundaryConditions/`) — the `boundary_condition_sides`
     hook, `model_boundary_conditions` (the default merge on any model config), `AirSeaFluxes`,
     `QuadraticBottomDrag`, and `OpenLateralBoundaryFromData`, the condition that reads the prepared
     open-boundary data.
-14. **Boundary data** (`src/Boundaries/BoundaryData/`) — the open-boundary data pipeline
+15. **Boundary data** (`src/Boundaries/BoundaryData/`) — the open-boundary data pipeline
     (`download_boundary_data`, `prepare_boundary_data`, `boundary_series`) and its NorKyst adapters.
     Independent of `BoundaryConditions`; `build_simulation` hands one's output to the other.
-15. **Advection schemes** (`src/AdvectionSchemes.jl`) — `RiverMouthAdvection` (first-order upwind
+16. **Advection schemes** (`src/AdvectionSchemes.jl`) — `RiverMouthAdvection` (first-order upwind
     horizontally around the river mouths and, optionally, in coastal columns),
     `SurfaceLayerAdvection` (one scheme in the top cells, another below) and
     `model_tracer_advection`, the hook `coupled_model` builds the tracer advection through.
-16. **Simulations** (`src/Simulations.jl`) — `CoupledHydrostaticModel` and `coupled_model`,
+17. **Simulations** (`src/Simulations.jl`) — `CoupledHydrostaticModel` and `coupled_model`,
     `RunConfig`, `build_simulation` (staged in `assemble_simulation`: `validate_model_inputs`,
     `model_inputs`, `coupled_model`)/`run_simulation` (`run_loops`), writers, callbacks, looping,
     checkpointing, initial conditions, the run tag.
-17. **Downslope** (`src/Downslope.jl`) — `DownslopeFlow`, a callback that takes dense water on a
+18. **Downslope** (`src/Downslope.jl`) — `DownslopeFlow`, a callback that takes dense water on a
     step down the slope to its own level (Campin & Goosse 1999, as MITgcm's `down_slope`).
-18. **Validation** (`src/Validation/`) — the only module that runs *after* a simulation: skill
+19. **Validation** (`src/Validation/`) — the only module that runs *after* a simulation: skill
     and tidal statistics, and the comparison figures; with a
     `ValidationConfig`, columns and domain statistics from the 3D snapshots and depth-band tables.
     It reads the observations `download_observations` fetched; `StationWriter` (in `Simulations`) is
     what a run writes for it.
-19. **CLI** (`src/CLI.jl`) — `fjord_config` (loads a config file), subcommand dispatch, logging.
-20. **Top-level** (`src/FjordSim.jl`) — re-exports and `main`.
+20. **CLI** (`src/CLI.jl`) — `fjord_config` (loads a config file), subcommand dispatch, logging.
+21. **Top-level** (`src/FjordSim.jl`) — re-exports and `main`.
 
 ## Setups
 

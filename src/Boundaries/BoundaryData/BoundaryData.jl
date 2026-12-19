@@ -49,6 +49,7 @@ using ..Grids:
     lateral_edges
 using ..Plotting: Plotting, plot_boundary_data
 using ..Bathymetry: resolve_bathymetry_file
+using ..Provenance: dataset_settings, record_settings, stored_settings
 using ..Regridding:
     Regridding,
     native_times_to_seconds,
@@ -563,8 +564,11 @@ function regrid_boundary_data(
     bathymetry_config,
     boundaries::AbstractBoundaryDataConfig,
 )
-    grid = simulation_grid(grid_config, resolve_bathymetry_file(bathymetry_config), CPU())
+    bathymetry_file = resolve_bathymetry_file(bathymetry_config)
+    grid = simulation_grid(grid_config, bathymetry_file, CPU())
+    made_from = dataset_settings(stored_settings(bathymetry_file), boundaries)
     result = regrid_boundary_data(grid, boundaries)
+    record_settings(result.output_file, made_from)
     plot_file = plot_boundary_data(boundaries, boundary_data_path(boundaries))
 
     @info "Prepared boundary variables: $(join(result.variables, ", "))"

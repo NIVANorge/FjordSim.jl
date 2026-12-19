@@ -10,7 +10,8 @@ relevant one first; this is the order to work through.
 
 1. **Ask before launching data steps.** `prepare_*` and `download_*` take minutes to days and can
    download hundreds of GB. Confirm with the user which steps to run and on which preprocessing VM.
-2. **Find out what is stale.** Compare the config against what was prepared: a changed
+2. **Find out what is stale.** `run_simulation` refuses a prepared file made with other settings, but
+   only once it is launched, so compare the config against what was prepared first: a changed
    dataset `start_date`/`stop_date`, or `z_faces`/`size`/a bathymetry knob, needs the steps listed in
    `docs/running.md` ("What to re-run after a config change"), in that order.
 3. **Check the results directory.** If `results_root` (locally, and `results/<name>/` in the bucket

@@ -65,6 +65,12 @@ Base.@kwdef mutable struct NVELakeBathymetryConfig <: AbstractBathymetryConfig
     size::NTuple{3,Int} = (0, 0, 1)
 end
 
+# The download and the cache, and the fields `native_extent!` fills in.
+Provenance.unrecorded_fields(::NVELakeBathymetryConfig) = (
+    Provenance.COMMON_UNRECORDED_FIELDS...,
+    :download_directory, :regrid_cache, :raw_file, :longitude, :latitude, :size,
+)
+
 """
     bathymetry_dataset(target_grid, config::NVELakeBathymetryConfig)
 

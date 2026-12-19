@@ -22,6 +22,7 @@ using ..Configs:
     boundary_data_config
 using ..Grids: domain_grid, open_edges, simulation_grid
 using ..Bathymetry: resolve_bathymetry_file
+using ..Provenance: dataset_settings, record_settings, stored_settings
 using ..Regridding:
     FORCING_DEFLATE_LEVEL,
     SourceRecord,
@@ -164,13 +165,16 @@ function regrid_initial_state(
     initial_state_config::AbstractInitialStateConfig,
     boundary_data_config,
 )
-    grid = simulation_grid(grid_config, resolve_bathymetry_file(bathymetry_config), CPU())
+    bathymetry_file = resolve_bathymetry_file(bathymetry_config)
+    grid = simulation_grid(grid_config, bathymetry_file, CPU())
+    made_from = dataset_settings(stored_settings(bathymetry_file), initial_state_config)
     result = regrid_initial_state(
         grid,
         initial_state_config,
         initial_state_date(initial_state_config);
         edges = open_edges(boundary_data_config),
     )
+    record_settings(result.output_file, made_from)
 
     @info "Prepared variables: $(join(result.variables, ", "))"
     @info "Initial state saved to $(result.output_file)"

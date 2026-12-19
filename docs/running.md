@@ -67,7 +67,13 @@ for inspecting a model or stepping into it.
 ## What to re-run after a config change
 
 The prepared files are regridded onto the grid and padded to their dataset's period *at prepare
-time*, so some config edits silently do nothing until the files are rewritten.
+time*, so some config edits do nothing until the files are rewritten. Each file stores the settings it
+was made with, and `run_simulation` stops before it builds the model when they differ from the
+setup's. The error names the changed settings and the steps to re-run, in order. A file that stores
+no settings cannot be checked and gives a warning; re-running its step stores them.
+
+Two changes are not detected: the code of a step or of a function named in the setup, and the content
+of a downloaded or hand-placed source file.
 
 **The run's `start_date` or `stop_date`.** Nothing, as long as every prepared file still spans the
 new window: each dataset is downloaded and prepared for its own config's `start_date` to `stop_date`,

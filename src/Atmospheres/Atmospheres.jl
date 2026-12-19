@@ -21,6 +21,7 @@ using ..Configs:
 using ..Utils: coverage_months, coverage_window, month_span, with_retries
 using ..Grids: domain_grid
 using ..Plotting: Plotting, plot_atmosphere
+using ..Provenance: dataset_settings, record_settings, settings
 
 """
     atmosphere_path(config)
@@ -445,7 +446,9 @@ function regrid_atmosphere(grid_config::AbstractGridConfig, atmosphere_config::A
     )
 
     grid = domain_grid(grid_config, CPU())
+    made_from = atmosphere_settings(grid_config, atmosphere_config)
     result = regrid_atmosphere(grid, atmosphere_config)
+    record_settings(result.output_file, made_from)
     plot_file = plot_atmosphere(atmosphere_config, atmosphere_path(atmosphere_config))
 
     @info "Prepared variables: $(join(result.variables, ", "))"
@@ -454,6 +457,18 @@ function regrid_atmosphere(grid_config::AbstractGridConfig, atmosphere_config::A
     @info "Atmosphere plot saved to $plot_file"
 
     return (; result..., plot_file)
+end
+
+"""
+    atmosphere_settings(grid_config, atmosphere_config)
+
+The settings the prepared atmosphere is made from, as `FjordSim.Provenance.settings` gives them. Of
+the grid only the longitude and latitude bounds, all that `atmosphere_target_axes` reads.
+"""
+function atmosphere_settings(grid_config, atmosphere_config)
+    grid = domain_grid(grid_config, CPU())
+    domain = (; longitude = x_domain(grid), latitude = y_domain(grid))
+    return dataset_settings(settings("domain", domain), atmosphere_config)
 end
 
 """

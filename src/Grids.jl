@@ -11,6 +11,7 @@ import Oceananigans: LatitudeLongitudeGrid
 using Oceananigans.Grids: x_domain, y_domain, TwoSided, Open, Closed
 using ..Utils: compute_faces
 using ..Configs: AbstractGridConfig, AbstractBoundaryDataConfig
+using ..Provenance: Provenance
 
 """
     domain_grid(config::AbstractGridConfig, architecture)
@@ -132,6 +133,9 @@ Base.@kwdef mutable struct EvenGrid <: AbstractGridConfig
     z_faces::Vector{Float64}
     float_type::DataType = Float32
 end
+
+# Neither reaches a prepared file, which holds cell values alone, in a type of its own.
+Provenance.unrecorded_fields(::EvenGrid) = (:halo, :float_type)
 
 """
     domain_grid(config::EvenGrid, architecture)

@@ -37,6 +37,7 @@ using ..Configs:
     boundary_data_config
 using ..Grids: domain_grid, open_edges, lateral_edges, LATERAL_EDGES
 using ..Plotting: Plotting, plot_bathymetry
+using ..Provenance: Provenance, record_settings, settings
 
 """
     bathymetry_path(config)
@@ -210,7 +211,9 @@ function process_bathymetry(
     mkpath(dirname(bathymetry_path(bathymetry_config)))
     print_grid_extents(grid)
 
+    made_from = bathymetry_settings(grid_config, bathymetry_config, boundary_data_config)
     result = process_bathymetry(grid, bathymetry_config; edges = open_edges(boundary_data_config))
+    record_settings(result.output_file, made_from)
     plot_file = plot_bathymetry(grid, result.bottom_height, bathymetry_config)
 
     @info "Raw bathymetry saved to $(result.raw_file)"
@@ -219,6 +222,17 @@ function process_bathymetry(
 
     return (; result..., plot_file)
 end
+
+"""
+    bathymetry_settings(grid_config, bathymetry_config, boundary_data_config)
+
+The settings the processed bathymetry is made from, as `FjordSim.Provenance.settings` gives them.
+"""
+bathymetry_settings(grid_config, bathymetry_config, boundary_data_config) = [
+    settings("grid", grid_config)
+    settings("bathymetry", bathymetry_config)
+    settings("open_edges", sort(open_edges(boundary_data_config)))
+]
 
 """
     print_grid_extents(grid)

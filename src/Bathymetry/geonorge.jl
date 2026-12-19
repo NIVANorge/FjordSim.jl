@@ -197,6 +197,13 @@ Base.@kwdef mutable struct DybdedataConfig <: AbstractBathymetryConfig
     filter_bounds::NTuple{4,Float64} = (0.0, 0.0, 0.0, 0.0)
 end
 
+# The caches, and the fields `native_region!` fills in.
+Provenance.unrecorded_fields(::DybdedataConfig) = (
+    Provenance.COMMON_UNRECORDED_FIELDS...,
+    :geodatabase_file, :raw_directory, :geonorge_cache, :regrid_cache,
+    :raw_file, :longitude, :latitude, :size, :filter_bounds,
+)
+
 """
     bathymetry_dataset(target_grid, config::DybdedataConfig)
 

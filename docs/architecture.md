@@ -91,7 +91,39 @@ checks every prepared file spans it, and `validate_simulation` scores over it by
 time-dependent dataset's config — forcing, rivers, boundaries, atmosphere — has its own
 `coverage_window`, its period, which its download and prepare steps cover.
 
-## 3. Grids (`src/Grids.jl`)
+## 3. Provenance (`src/Provenance.jl`)
+
+`settings(name, component)` turns a component into `name => text` pairs, one per field, going into
+nested configs, tuples and dictionaries.
+
+**A prepared file stores the settings it was made with**, in its `fjordsim_settings` attribute. The
+component-level work function of each prepare step (`regrid_forcing(grid_config, …)`, …) writes it
+last, after a wrapper config has corrected the file. `validate_prepared_files` compares them with
+the setup's before a run builds anything:
+
+| stored settings | result |
+|---|---|
+| differ from the setup's | error, naming the settings and the steps to re-run |
+| missing, or not the same names | warning: the file cannot be fully checked |
+
+- The bathymetry stores the settings of the grid, of itself and of the open edges. The forcing, the
+  initial state, the rivers and the boundary data store their own and **those found in
+  `bathymetry.nc`**, not the setup's: a file made on an outdated bathymetry stays outdated after the
+  bathymetry alone is prepared again. The atmosphere stores the domain's bounds and its own.
+- `unrecorded_fields(config)` names the fields that do not count: where files are, endpoints, caches,
+  and fields a step fills in. It is a hook of each config type because one name can be a setting
+  in one type and not in another, as `size` is in `EvenGrid` and not in `DybdedataConfig`. The default
+  leaves out the period too, which `validate_time_coverage` checks against the file.
+- Numbers are compared to ten digits, and an absolute path by its last part, so a file prepared on
+  one machine is accepted on another.
+- A function is recorded by its name, and the code of a step not at all: after a change to either,
+  re-run the step yourself.
+
+**Each run writes `setup_<run_tag>.txt`** in `results_root`: the FjordSim commit, the Julia version and
+every field of the setup except its `secret_fields` (`api_key`). A container image has no
+repository, so `gcp/build_image.sh` passes the commit in as `FJORDSIM_COMMIT`.
+
+## 4. Grids (`src/Grids.jl`)
 
 Two hooks: `domain_grid` (bare geometry, for the prepare steps, which run before the bathymetry file
 exists) and `simulation_grid` (with the bathymetry immersed, and `Open` on the lateral edges
@@ -100,14 +132,14 @@ on `LatitudeLongitudeGrid`/`ImmersedBoundaryGrid`, and not named `target_grid`, 
 name throughout the pipelines. The loader still accepts bathymetry files with positive depths or
 swapped axes.
 
-Included right after `Utils`, before every pipeline: `Bathymetry`, `Atmospheres`, `Forcing`, `Rivers`
+Included before every pipeline: `Bathymetry`, `Atmospheres`, `Forcing`, `Rivers`
 and `BoundaryData` all build their target grid with `domain_grid`.
 
 **The edge vocabulary** (`LATERAL_EDGES`, `validate_open_edge`, `lateral_edges`, `open_edges`) lives
 here too: `Bathymetry` clears land along open edges, `Regridding` restores their velocity face rows,
 `BoundaryData` regrids along them, `OpenLateralBoundaryFromData` and `BoundarySponge` act on them.
 
-## 4. Plotting (`src/Plotting.jl`)
+## 5. Plotting (`src/Plotting.jl`)
 
 Included before the pipelines, since each setup-level driver plots as its last step; it needs only
 `Configs` and `Grids`. Every `plot_*` dispatches on a config supertype so a new source inherits it.
@@ -117,7 +149,7 @@ Not tested, by rule.
 (`plot_forcing(grid, config, forcing_path(config))`). The plot's own path is `plot_path`, declared
 here with no method; each pipeline module adds the method for its supertype.
 
-## 5. Bathymetry (`src/Bathymetry/`)
+## 6. Bathymetry (`src/Bathymetry/`)
 
 `prepare_bathymetry` is regrid (NumericalEarth) → `smooth_bathymetry_gaps!` → write. The one
 source-specific step is `bathymetry_dataset`; `geonorge.jl` implements it for Geonorge Sjøkart
@@ -187,7 +219,7 @@ The order is fixed:
   than the cell inside it, and turns one with land behind it into land. It changes the edge cell
   only.
 
-## 6. Regridding (`src/Regridding.jl`)
+## 7. Regridding (`src/Regridding.jl`)
 
 The core `Forcing`, `InitialState` and `BoundaryData` share; `Rivers` uses only the masks and the
 file layout, and `Atmospheres` only the source-grid rotation.
@@ -223,7 +255,7 @@ prepared file serves any run inside its period.
 - Padding changes `Cyclical`'s inferred period; the loop never leaves `[t¹, tᴺ]`, so the cycling
   branch is unreachable. **Do not "fix" the period.**
 
-## 7. Atmosphere (`src/Atmospheres/`)
+## 8. Atmosphere (`src/Atmospheres/`)
 
 The prepared file is a **contract fixed by the read side** (`MultiYearNORA3`): `Float32`
 `(lon, lat, time)`, uniform 1D axes, CF `time`, the eight names and units in
@@ -256,7 +288,7 @@ carrying the prepared names, so `prepare_atmosphere` is a pure regrid.
 - **The projection is the constant `NORA3_PROJ4`**.
 - met.no's `nora3_subset_atmos` collections are not used.
 
-## 8. Data sources (`src/DataSources/`)
+## 9. Data sources (`src/DataSources/`)
 
 The datasets more than one pipeline reads; a dataset feeding one pipeline (NORA3, NVE, Geonorge)
 stays in that pipeline's directory. A config type and its hooks belong to the adapter in the
@@ -270,7 +302,7 @@ directory of the pipeline that consumes it.
   `write_parameter_chunk!`).
 - **TOPAZ5-ECOSMO** (`Topaz.jl`): the biogeochemistry the initial-state and boundary adapters read.
 
-## 9. Observations (`src/Observations/`)
+## 10. Observations (`src/Observations/`)
 
 Observed data, read by the validation and by any component that wants it. Every source writes and
 reads one layout: a `stations.csv` and one `<station tag>_<variable>.csv` of `time,depth,value` rows
@@ -289,7 +321,7 @@ in the box, one request per calendar year. `write_vannmiljo_observations`:
 - groups values at one location within two hours of a cast's first into that cast (`cast_starts`);
 - places a value registered over a depth interval at the interval's centre.
 
-## 10. Forcing (`src/Forcing/`)
+## 11. Forcing (`src/Forcing/`)
 
 **There is no interior relaxation.** `prepare_forcing` writes `λ = 0` everywhere; the only damping
 near the boundary is `BoundarySponge` (Simulations).
@@ -303,7 +335,7 @@ every variable.
 hindcast, keeping hour 12 of its 24 hourly records to match the operational 12:00 stamp. Both share
 everything through `AbstractNorKystConfig`.
 
-## 11. Initial state (`src/InitialState/`)
+## 12. Initial state (`src/InitialState/`)
 
 Its own config, two steps and a one-record file, so a setup starting from it needs no forcing
 config.
@@ -318,7 +350,7 @@ config.
 - The NorKyst adapter downloads with the `NorKyst` module's subsetting. Only the operational
   collection has an adapter.
 
-## 12. Rivers (`src/Rivers/`)
+## 13. Rivers (`src/Rivers/`)
 
 ### Rivers as a volume source
 
@@ -340,7 +372,7 @@ A river adds water: a free-surface source and a top-cell tracer source.
   only `(; η, U, V)` for fields.
 - `RiverMouthMixing` (opt-in) adds NumericalEarth's river-mouth diffusivity over the river columns.
 - `RiverMouthAdvection` (opt-in) upwinds the horizontal tracer fluxes around the river columns
-  (section 15).
+  (section 16).
 
 ### NVE: HydAPI says what, the map services say where
 
@@ -369,7 +401,7 @@ ELVIS network, and `outlets` become overrides keyed by `vassdragsnr`.
 - **An unmatched or duplicate override is an error.**
 - The caches record the domain they were fetched for, so a grid change re-downloads.
 
-## 13. Boundary conditions (`src/Boundaries/BoundaryConditions/`)
+## 14. Boundary conditions (`src/Boundaries/BoundaryConditions/`)
 
 Independent of the open-boundary data pipeline beside it in `src/Boundaries/`: this module says what
 a condition *is*, `BoundaryData` prepares and reads the exterior state, and the only link is
@@ -421,7 +453,7 @@ Per open edge, four groups, each a generic function with one method per `Val{edg
   `fill_boundary_gaps!` makes the series finite.
 - `inflow_timescale` and `outflow_timescale` are separate fields with no defaults.
 
-## 14. Boundary data (`src/Boundaries/BoundaryData/`)
+## 15. Boundary data (`src/Boundaries/BoundaryData/`)
 
 A file of its own, hourly, holding only the boundary rows.
 
@@ -446,7 +478,7 @@ A file of its own, hourly, holding only the boundary rows.
   `ubar_eastward`/`vbar_northward` are already rotated; `norkyst_hindcast_boundary_data.jl` reads the
   barotropic pair from the `sdepth` files and everything else from `zdepth`.
 
-## 15. Advection schemes (`src/AdvectionSchemes.jl`)
+## 16. Advection schemes (`src/AdvectionSchemes.jl`)
 
 ### `RiverMouthAdvection`
 
@@ -482,13 +514,13 @@ One scheme, `surface`, on every face of the top `surface_levels` cells, another,
 - It is a scheme, not a config: `model_tracer_advection` passes it through, or `RiverMouthAdvection`
   wraps it as `interior`.
 
-## 16. Simulations (`src/Simulations.jl`)
+## 17. Simulations (`src/Simulations.jl`)
 
 `coupled_model` lives here, not in `src/FjordSim.jl`: a function defined after the `include` block
 cannot be imported by a module inside it.
 
 **`build_simulation` runs in stages**, each its own function: `validate_model_inputs` (every prepared
-file exists and spans the window, before the grid is built), `simulation_grid`, `model_inputs` (the
+file exists, was made with the setup's settings and spans the window, before the grid is built), `simulation_grid`, `model_inputs` (the
 keywords `coupled_model` receives, each read from one component), `validate_required_fields`,
 `coupled_model` on the model config, then `Simulation` and the outputs. Building the model is the slow
 stage, so what can be checked is checked before it: the writers, the callbacks, the checkpoints in
@@ -635,7 +667,7 @@ serialized.
 - Snapshots *are* per launch, so a resumed run's file starts at the resume point.
 - `pickup` supersedes `initial_conditions`.
 
-## 17. Downslope (`src/Downslope.jl`)
+## 18. Downslope (`src/Downslope.jl`)
 
 `DownslopeFlow` is a callback config: `attach_callback!` puts a `DownslopeStep` on the coupled
 simulation, run every iteration after the time step. It extends `Simulations.attach_callback!`, so it
@@ -655,7 +687,7 @@ is included after `Simulations`.
 - **`DownslopeFlowWithStateUpdate`** wraps a `DownslopeFlow` and calls the ocean model's
   `update_state!` after it, so the next step mixes with diffusivities from the column the flow left.
 
-## 18. Validation (`src/Validation/`)
+## 19. Validation (`src/Validation/`)
 
 The only module that runs after a simulation. It reads what the setup's `observation_configs` have
 on disk (`Observations`), and fetches only the Kartverket gauges `default_observations` builds from
@@ -683,7 +715,7 @@ station at 1 m and at its own deep level through the run (`surface_drift.png`, `
 `drift_depth`), and a map of every source's stations, filled where scored, with the river outlets and
 the open edges (`map.png`). Tables go in `validation/data/`, figures in `validation/plots/`.
 
-## 19. CLI (`src/CLI.jl`)
+## 20. CLI (`src/CLI.jl`)
 
 **No setup is part of the package.** A setup is a script ending in its `FjordConfig`, and
 `fjord_config(path)` `Base.include`s it into `Main` on every call, so each step gets a fresh config,
@@ -702,7 +734,7 @@ built after `__init__` has filled `DybdedataConfig`'s scratch `raw_directory`. H
 - `show_compact_error` sets `:stacktrace_types_limited`, which abbreviates type parameters to `{…}`.
 - During a run `stdout` is a `Pipe`, so `displaysize` is 24x80.
 
-## 20. Top-level (`src/FjordSim.jl`)
+## 21. Top-level (`src/FjordSim.jl`)
 
 `main` is **not exported**, and the `@main` is bare and comes *after* the definition: Julia runs
 `Main.main` after any script where it resolves to an entry point, and `@main function main(args) … end`

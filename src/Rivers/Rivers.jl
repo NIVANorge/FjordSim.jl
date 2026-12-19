@@ -39,6 +39,7 @@ using ..Utils: coverage_window
 using ..Grids: domain_grid, simulation_grid
 using ..Plotting: Plotting, plot_rivers
 using ..Bathymetry: resolve_bathymetry_file
+using ..Provenance: Provenance, dataset_settings, record_settings, stored_settings
 using ..Forcing: forcing_path
 using ..Regridding:
     native_times_to_seconds,
@@ -505,7 +506,9 @@ function place_rivers(
 
     # The grid stays on the CPU: building the land masks walks `peripheral_node` cell by cell.
     grid = simulation_grid(grid_config, bathymetry_file, CPU())
+    made_from = dataset_settings(stored_settings(bathymetry_file), rivers)
     result = place_rivers(grid, rivers)
+    record_settings(result.output_file, made_from)
 
     plot_file = plot_rivers(grid, rivers, river_forcing_path(rivers), result.mouths)
 

@@ -93,6 +93,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         cuda-sanitizer-12-4 \
  && rm -rf /var/lib/apt/lists/*
 
+# The commit `src/` comes from, which each run records beside its results. Last, so a new commit
+# invalidates no layer above.
+ARG FJORDSIM_COMMIT=""
+ENV FJORDSIM_COMMIT="${FJORDSIM_COMMIT}"
+
 # `-m FjordSim` is the package entry point, so `docker run <image> run_simulation --config X`
 # reads exactly like the documented local command.
 ENTRYPOINT ["julia", "--project", "-m", "FjordSim"]

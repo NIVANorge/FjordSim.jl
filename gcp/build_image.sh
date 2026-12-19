@@ -34,9 +34,13 @@ esac
     exit 1
 }
 
+# The image has no repository, so the commit it is built from is handed to it; each run records it.
+commit="$(git -C "$root" rev-parse HEAD)"
+[[ -z "$(git -C "$root" status --porcelain)" ]] || commit+=" with uncommitted changes"
+
 if [[ -z "$environment" ]]; then
     echo "Building ${IMAGE_URI}"
-    docker build -f "$here/Dockerfile" -t "${IMAGE_URI}" "$root"
+    docker build -f "$here/Dockerfile" -t "${IMAGE_URI}" --build-arg FJORDSIM_COMMIT="$commit" "$root"
 else
     environment="$(cd "$environment" && pwd)"
     [[ -f "$environment/Project.toml" && -f "$environment/Manifest.toml" ]] || {
@@ -47,7 +51,7 @@ else
     repository="$(git -C "$environment" rev-parse --show-toplevel 2>/dev/null || echo "$environment")"
 
     echo "Building the FjordSim image fjordsim:base"
-    docker build -f "$here/Dockerfile" -t fjordsim:base "$root"
+    docker build -f "$here/Dockerfile" -t fjordsim:base --build-arg FJORDSIM_COMMIT="$commit" "$root"
 
     echo "Building ${IMAGE_URI} on it, with the environment in $environment"
     docker build -f "$here/Dockerfile.environment" -t "${IMAGE_URI}" \

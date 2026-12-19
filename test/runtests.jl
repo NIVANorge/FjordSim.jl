@@ -1884,6 +1884,27 @@ end
             guarded, faces; minimum_cell_fraction = 0.2, minimum_depth = 30.0,
         ) == guarded
 
+        fill_bottom_pockets = FjordSim.Bathymetry.fill_bottom_pockets
+
+        # A one-column pit two layers below its neighbours is raised a layer at a time until its
+        # bottom cell has wet neighbours at its level; nothing else moves.
+        shelf = fill(-20.0, 5, 5)
+        pit = copy(shelf)
+        pit[3, 3] = -60.0
+        filled = fill_bottom_pockets(pit, faces)
+        @test filled[3, 3] ≈ -25.0 atol = 1e-4
+        @test filled[3, 3] >= -25.0  # the snap rounds away from the water
+        @test filled[[1:2; 4:5], :] == shelf[[1:2; 4:5], :]
+
+        # A trench open at both ends is a channel, not a pocket: each of its cells has two wet
+        # neighbours at its level. Cells outside the domain count as wet.
+        trench = copy(shelf)
+        trench[:, 3] .= -40.0
+        @test fill_bottom_pockets(trench, faces) == trench
+
+        # The pit is kept when raising it would breach `minimum_depth`.
+        @test fill_bottom_pockets(pit, faces; minimum_depth = 30.0)[3, 3] ≈ -50.0 atol = 1e-4
+
         fill_shallow_spikes = FjordSim.Bathymetry.fill_shallow_spikes
         limit_bottom_slope = FjordSim.Bathymetry.limit_bottom_slope
 
@@ -1956,6 +1977,7 @@ end
             minimum_depth = 0.0,
             preserve_sills = false,
             depth_caps = DepthCap[],
+            raise_bottom_pockets = false,
             raise_boundary_pockets = false,
         )
         @test smoothing_options(test_bathymetry_config(
@@ -1968,6 +1990,7 @@ end
             minimum_depth = 2.0,
             preserve_sills = true,
             depth_caps = jetty,
+            raise_bottom_pockets = true,
             raise_boundary_pockets = true,
         )) == (
             open_boundary_land_cells = 5,
@@ -1979,6 +2002,7 @@ end
             minimum_depth = 2.0,
             preserve_sills = true,
             depth_caps = jetty,
+            raise_bottom_pockets = true,
             raise_boundary_pockets = true,
         )
 

@@ -71,6 +71,9 @@ const ISOLATED_SEA_CELL_LAND_SIDES = 3
 # A spike needs neighbors to be compared against; two is the minimum that gives a meaningful
 # median and keeps single-cell inlets, which have one wet neighbor, out of it.
 const SPIKE_MIN_WET_NEIGHBOURS = 2
+# A bottom cell with fewer wet side neighbours at its own level is a pocket: one with two or more
+# lies in a channel that water can flow through.
+const POCKET_MIN_WET_NEIGHBOURS = 2
 # Cap on `limit_bottom_slope` sweeps. Its exact convergence test can keep sweeping after the target is
 # reached (see the function), so the cap is what stops it in practice.
 const SLOPE_LIMIT_MAX_PASSES = 1000
@@ -300,7 +303,8 @@ end
                             close_narrow_passages = false, spike_ratio = 0,
                             minimum_cell_fraction = 0, max_slope_factor = 0, minimum_depth = 0,
                             preserve_sills = false, depth_caps = DepthCap[],
-                            raise_boundary_pockets = false, native = nothing, edges = nothing)
+                            raise_bottom_pockets = false, raise_boundary_pockets = false,
+                            native = nothing, edges = nothing)
 
 Clean up the regridded bathymetry in place, in ten stages.
 
@@ -308,7 +312,7 @@ First the topological pass every source gets: one diagonal-pair fill, then
 `BATHYMETRY_GAP_FILL_PASSES` rounds of isolated sea/land cell cleanup. This removes the checkerboard
 noise that would otherwise skew the neighbor medians a later stage takes.
 
-Then eight optional stages — nine runs, since `snap_partial_bottom_cells` runs once each side of
+Then nine optional stages — ten runs, since `snap_partial_bottom_cells` runs once each side of
 slope limiting and sill preservation — each skipped when its parameter is `false` or zero:
 `clear_open_boundary_land` with
 `open_boundary_land_cells` and `edges`, `fill_small_islands` with `max_island_cells`,
@@ -316,10 +320,15 @@ slope limiting and sill preservation — each skipped when its parameter is `fal
 `snap_partial_bottom_cells` with `minimum_cell_fraction`, `limit_bottom_slope` with
 `max_slope_factor` and `minimum_depth`, and `preserve_sill_depths` with `preserve_sills` and
 `native`, the source's bathymetry before regridding (see `native_bathymetry`), `cap_depths` with
-`depth_caps`, and `raise_open_boundary_pockets` with `raise_boundary_pockets` and `edges`.
+`depth_caps`, `fill_bottom_pockets` with `raise_bottom_pockets` and `minimum_depth`, and
+`raise_open_boundary_pockets` with `raise_boundary_pockets` and `edges`.
 
 `cap_depths` runs after `preserve_sill_depths`, which would otherwise carve the channel a structure
 closes back to the soundings' depth, and before the second snap, which clears the slivers it leaves.
+
+`fill_bottom_pockets` runs after the second snap, because every depth stage can dig a new pocket
+and the snap can leave one, and before `raise_open_boundary_pockets`, because raising a column inside
+an open edge can leave the edge cell beside it deeper.
 
 `raise_open_boundary_pockets` runs last, after the second snap, because every depth stage can
 recreate a pocket on an open edge.
@@ -376,6 +385,7 @@ function smooth_bathymetry_gaps!(
     minimum_depth = 0,
     preserve_sills = false,
     depth_caps = DepthCap[],
+    raise_bottom_pockets = false,
     raise_boundary_pockets = false,
     native = nothing,
     edges = nothing,
@@ -413,7 +423,7 @@ function smooth_bathymetry_gaps!(
 
     spike_ratio > 0 && (h = fill_shallow_spikes(h; ratio = spike_ratio))
 
-    z_faces = minimum_cell_fraction > 0 ? vertical_faces(bottom_height.grid) : nothing
+    z_faces = minimum_cell_fraction > 0 || raise_bottom_pockets ? vertical_faces(bottom_height.grid) : nothing
 
     minimum_cell_fraction > 0 &&
         (h = snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, "before slope limiting"))
@@ -437,6 +447,12 @@ function smooth_bathymetry_gaps!(
     # first snap removed; snapping again makes the stages compose. See the docstring.
     (max_slope_factor > 0 || preserve_sills || !isempty(depth_caps)) && minimum_cell_fraction > 0 &&
         (h = snap_and_report(h, z_faces, minimum_cell_fraction, minimum_depth, "after slope limiting and sill preservation"))
+
+    if raise_bottom_pockets
+        before = copy(h)
+        h = fill_bottom_pockets(h, z_faces; minimum_depth)
+        @info "Raised $(count(h .!= before)) columns out of bottom pockets, cells with fewer than $POCKET_MIN_WET_NEIGHBOURS wet side neighbours at their level"
+    end
 
     if raise_boundary_pockets
         before = copy(h)
@@ -1043,8 +1059,11 @@ times the layer thickness: its kernel takes `min(z⁺ - ϵ Δz, zb)`, pushing th
 the cell is exactly that thick. So a sounding lying just below a face does not give a thin cell —
 it gives a cell of exactly `ϵ Δz` whose floor is somewhere the sounding never was. This stage moves
 the bottom the other way instead, up to the face, which ends the column one layer higher and leaves
-every remaining bottom cell a full one. `minimum_cell_fraction` must therefore be the *same* number
-the grid gives `PartialCellBottom` — 0.2, Oceananigans' default, for the grids `Grids.jl` builds.
+every remaining bottom cell at least `minimum_cell_fraction` of its layer. `minimum_cell_fraction`
+must therefore be at least the number the grid gives `PartialCellBottom` — 0.2, Oceananigans'
+default, for the grids `Grids.jl` builds. A larger value also removes bottom cells the grid would
+keep, which are thin enough to take a tracer flux badly; at 0.5 it rounds each thin bottom to the
+nearest face.
 
 Such a cell is dangerous out of proportion to its size, and for tracers rather than for momentum.
 It holds a fraction of the water its neighbours do, so any flux into it moves its concentration by a
@@ -1086,6 +1105,55 @@ function snap_partial_bottom_cells(h, z_faces; minimum_cell_fraction, minimum_de
     end
 
     return snapped
+end
+
+"""
+    fill_bottom_pockets(h, z_faces; minimum_depth = 0)
+
+Raise the bottom of every wet column whose bottom cell has fewer than `POCKET_MIN_WET_NEIGHBOURS`
+wet side neighbours at its own level to the vertical face above, and repeat until no bottom cell
+is such a pocket.
+
+A pocket is a one-column pit, or the dead end of a one-cell-wide trench. Water reaches it only from
+above and from at most one side. WENO has no full stencil there and falls back to a second-order
+centred scheme, which is not bounded, so the tracer limits a bounded WENO keeps elsewhere do not
+hold. In a small cell that exchanges little water, each overshoot stays and adds up.
+
+Raising one column can turn its neighbour's bottom cell into a pocket, so the stage runs in passes,
+each computed in full from the field before it is written. A cell outside the domain counts as a
+wet neighbour: the open edges are `raise_open_boundary_pockets`'s. A column is left alone when the
+face above is the surface or when raising it would breach `minimum_depth`.
+
+Like `snap_partial_bottom_cells`, it writes `snap_to_face(BATHYMETRY_ELTYPE, face_above)`.
+"""
+function fill_bottom_pockets(h, z_faces; minimum_depth = 0)
+    Nz = length(z_faces) - 1
+    Nx, Ny = size(h)
+    bottom_layer(depth) = findlast(face -> face <= depth, z_faces)
+    # Water reaches into layer `k` wherever the bottom is below the layer's top face.
+    reaches(i, j, k) = !(1 <= i <= Nx && 1 <= j <= Ny) || h[i, j] < z_faces[k+1]
+
+    for _ = 1:Nx*Ny*Nz
+        raised = copy(h)
+        for i = 1:Nx, j = 1:Ny
+            h[i, j] < 0 || continue
+            layer = bottom_layer(h[i, j])
+            (layer === nothing || layer > Nz) && continue
+
+            wet_neighbours = count(((i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1))) do (ni, nj)
+                reaches(ni, nj, layer)
+            end
+            wet_neighbours < POCKET_MIN_WET_NEIGHBOURS || continue
+
+            face_above = z_faces[layer+1]
+            (face_above < 0 && -face_above >= minimum_depth) || continue
+            raised[i, j] = oftype(h[i, j], snap_to_face(BATHYMETRY_ELTYPE, face_above))
+        end
+        raised == h && return h
+        h = raised
+    end
+
+    return h
 end
 
 """

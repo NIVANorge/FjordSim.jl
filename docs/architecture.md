@@ -165,7 +165,7 @@ are gridded by linear interpolation on their Delaunay triangulation
 ### The smoothing stages and their order
 
 `smooth_bathymetry_gaps!` runs the topological cleanup every source gets (diagonal pairs, isolated
-sea/land cells), then nine opt-in stages, each skipped when its `smoothing_options` parameter is
+sea/land cells), then ten opt-in stages, each skipped when its `smoothing_options` parameter is
 `false` or zero:
 
 1. `clear_open_boundary_land`
@@ -177,7 +177,8 @@ sea/land cells), then nine opt-in stages, each skipped when its `smoothing_optio
 7. `preserve_sill_depths`
 8. `cap_depths`
 9. `snap_partial_bottom_cells` (second pass)
-10. `raise_open_boundary_pockets`
+10. `fill_bottom_pockets`
+11. `raise_open_boundary_pockets`
 
 The order is fixed:
 
@@ -188,6 +189,7 @@ The order is fixed:
 - `fill_shallow_spikes` before `limit_bottom_slope`.
 - `preserve_sill_depths` after `limit_bottom_slope`, and `cap_depths` after `preserve_sill_depths`.
 - The snap runs twice: before the depth stages, and after them, since they recreate slivers.
+- `fill_bottom_pockets` after the second snap and before `raise_open_boundary_pockets`.
 - `raise_open_boundary_pockets` last.
 
 ### The stages
@@ -205,8 +207,8 @@ The order is fixed:
 - **`fill_shallow_spikes`** deepens a sea cell shallower than `spike_ratio` times its sea
   neighbours' median depth to that median.
 - **`snap_partial_bottom_cells`** snaps a bottom that would make a cell thinner than
-  `minimum_cell_fraction` up to the face above it. `minimum_cell_fraction` must equal the grid's
-  `PartialCellBottom` fraction. A column is left alone when the face above is the surface or the snap
+  `minimum_cell_fraction` up to the face above it. `minimum_cell_fraction` must be at least the
+  grid's `PartialCellBottom` fraction. A column is left alone when the face above is the surface or the snap
   would breach `minimum_depth`. It snaps in the file's precision (`BATHYMETRY_ELTYPE`, `Float32`),
   and `snap_to_face` rounds away from the water so the value survives the narrowing.
 - **`limit_bottom_slope`** bounds the Beckmann–Haidvogel slope parameter `|d₁ − d₂| / (d₁ + d₂)`
@@ -219,6 +221,10 @@ The order is fixed:
 - **`cap_depths`** raises every wet cell a `DepthCap` polyline crosses to no deeper than its depth,
   for a structure the soundings miss. Segments are sampled at a quarter of a cell, so every cell a
   segment passes through is capped.
+- **`fill_bottom_pockets`** raises each column whose bottom cell has fewer than
+  `POCKET_MIN_WET_NEIGHBOURS` wet side neighbours at its own level to the face above, in passes
+  until none is left. A cell outside the domain counts as wet. It keeps `minimum_depth` and never
+  dries a column.
 - **`raise_open_boundary_pockets`** raises each cell of an open edge's boundary row to no deeper
   than the cell inside it, and turns one with land behind it into land. It changes the edge cell
   only.

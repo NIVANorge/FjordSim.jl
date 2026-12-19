@@ -160,10 +160,11 @@ below. Its defaults leave every optional smoothing stage off:
 | `max_island_cells` | `0` | remove interior land components up to this size |
 | `close_narrow_passages` | `false` | turn one-cell-wide passages into land where both sides stay connected |
 | `spike_ratio` | `0.0` | replace a cell shallower than this fraction of its neighbours' median depth by that median |
-| `minimum_cell_fraction` | `0.0` | snap partial bottom cells; set it to `0.2`, `PartialCellBottom`'s `minimum_fractional_cell_height` |
+| `minimum_cell_fraction` | `0.0` | snap partial bottom cells thinner than this fraction of their layer; at least `0.2`, `PartialCellBottom`'s `minimum_fractional_cell_height` |
 | `max_slope_factor` | `0.0` | limit the bottom slope between neighbours |
 | `preserve_sills` | `false` | restore sills the regrid averaged away |
 | `depth_caps` | `DepthCap[]` | structures the soundings miss, such as a submerged dam: `DepthCap(; longitude, latitude, depth)` |
+| `raise_bottom_pockets` | `false` | raise each bottom cell with fewer than two wet side neighbours at its level to the face above |
 | `raise_boundary_pockets` | `false` | raise each open-edge cell to no deeper than the cell inside it |
 | `geonorge_cache`, `regrid_cache` | `true`, `true` | reuse intermediate files |
 

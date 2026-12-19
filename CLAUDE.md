@@ -101,7 +101,7 @@ The modules, in `include` order from `src/FjordSim.jl`:
    vocabulary (`LATERAL_EDGES`, `open_edges`).
 5. **Plotting** (`src/Plotting.jl`) — one `plot_*` function per pipeline, dispatching on config
    supertypes, and the `plot_path` generic each pipeline adds a method to.
-6. **Bathymetry** (`src/Bathymetry/`) — `prepare_bathymetry` and the nine-stage
+6. **Bathymetry** (`src/Bathymetry/`) — `prepare_bathymetry` and the ten-stage
    `smooth_bathymetry_gaps!` pipeline (order is forced; see the doc before reordering).
 7. **Regridding** (`src/Regridding.jl`) — the core `Forcing`, `InitialState` and `BoundaryData`
    share: source records and time axes, water masks, the projected source grid and its rotation,

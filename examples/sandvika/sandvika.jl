@@ -98,13 +98,17 @@ FjordConfig(
         max_island_cells      = 6,
         close_narrow_passages = true,
         spike_ratio           = 0.5,
-        # Must equal the `minimum_fractional_cell_height` the grid gives `PartialCellBottom`.
-        minimum_cell_fraction = 0.2,
+        # Rounds each bottom thinner than half its layer up to the face above, rather than 0.2, the
+        # `PartialCellBottom` floor: thinner bottom cells take a tracer flux badly and overshoot.
+        minimum_cell_fraction = 0.5,
         # 0.4 rather than Oslofjord's 0.5, as on the Moro setup: upslope w in the thin levels over
         # the steepest slopes limits the time step. Compare `bathymetry.png` with the raw soundings
         # before trusting it.
         max_slope_factor      = 0.4,
         preserve_sills        = true,
+        # One-column pits and dead-end trenches, many of them single deeper columns in the flat
+        # 5 m shelves `minimum_depth` makes. WENO falls back to an unbounded centred scheme in them.
+        raise_bottom_pockets  = true,
         # Both open edges cut across Vestfjorden's slopes, where an edge column can reach a level the
         # column inside it does not. The radiation condition stops acting on such a face.
         raise_boundary_pockets = true,

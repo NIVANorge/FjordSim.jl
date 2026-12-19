@@ -117,9 +117,10 @@ across fjords.
 - `spike_ratio`: `fill_shallow_spikes` threshold — a sea cell shallower than this fraction of its
   neighbours' median depth is replaced by that median. `0.0` disables despiking. This is what
   removes the interpolation spikes, and the ones `minimum_depth` itself creates.
-- `minimum_cell_fraction`: `snap_partial_bottom_cells` threshold, and it must equal the
+- `minimum_cell_fraction`: `snap_partial_bottom_cells` threshold. It must be at least the
   `minimum_fractional_cell_height` the grid gives `PartialCellBottom` — `0.2`, Oceananigans'
-  default, for the grids `Grids.jl` builds. `0.0` disables the stage.
+  default, for the grids `Grids.jl` builds. A larger value also removes thicker bottom cells.
+  `0.0` disables the stage.
 
   Where a sounding lies just below a vertical face, `PartialCellBottom` will not make the bottom
   cell thinner than that fraction of its layer: it pushes the bottom *down* instead, so the column
@@ -151,6 +152,12 @@ across fjords.
 - `depth_caps`: `DepthCap` structures the soundings miss, such as a submerged dam, applied by
   `cap_depths` after `preserve_sill_depths` so that stage cannot carve the channel open again.
   Empty disables the stage.
+- `raise_bottom_pockets`: Run `fill_bottom_pockets`, raising every column whose bottom cell has
+  fewer than two wet side neighbours at its own level to the face above, until none is left.
+  `false` disables the stage.
+
+  Such a cell, a one-column pit or the dead end of a trench, exchanges water only from above and
+  from one side. WENO falls back there to an unbounded centred scheme, and the overshoots stay.
 - `raise_boundary_pockets`: Run `raise_open_boundary_pockets` last, raising every cell in an open
   edge's boundary row to no deeper than the cell inside it, and turning one with land behind it into
   land. `false` disables the stage, and so does a setup that names no boundary data config.
@@ -182,6 +189,7 @@ Base.@kwdef struct DybdedataConfig <: AbstractBathymetryConfig
     max_slope_factor::Float64 = 0.0
     preserve_sills::Bool = false
     depth_caps::Vector{DepthCap} = DepthCap[]
+    raise_bottom_pockets::Bool = false
     raise_boundary_pockets::Bool = false
     geonorge_cache::Bool = true
     regrid_cache::Bool = true
@@ -238,6 +246,7 @@ smoothing_options(config::DybdedataConfig) = (;
     minimum_depth = config.minimum_depth,
     preserve_sills = config.preserve_sills,
     depth_caps = config.depth_caps,
+    raise_bottom_pockets = config.raise_bottom_pockets,
     raise_boundary_pockets = config.raise_boundary_pockets,
 )
 

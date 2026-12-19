@@ -104,7 +104,7 @@ include("Rivers/Rivers.jl")
 include("Boundaries/BoundaryConditions/BoundaryConditions.jl")
 include("Boundaries/BoundaryData/BoundaryData.jl")
 include("AdvectionSchemes.jl")
-include("Simulations.jl")
+include("Simulations/Simulations.jl")
 # Downslope extends `Simulations.attach_callback!`, so it comes after Simulations.
 include("Downslope.jl")
 include("Validation/Validation.jl")

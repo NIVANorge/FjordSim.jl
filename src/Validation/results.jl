@@ -1,6 +1,6 @@
 # Reading a run's station output back. The write side is `StationWriter`/`FieldStationWriter` in
-# `Simulations.jl`; this is its inverse, and the two are tested against each other rather than
-# against a recorded file.
+# `Simulations/station_output.jl`; this is its inverse, and the two are tested against each other
+# rather than against a recorded file.
 #
 # A station file's `time` is seconds from its own run's zero and carries no calendar, exactly as a
 # snapshot's is, so the calendar comes from the `start_date` global attribute the writer records —

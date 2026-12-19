@@ -130,7 +130,7 @@ The modules, in `include` order from `src/FjordSim.jl`:
     horizontally around the river mouths and, optionally, in coastal columns),
     `SurfaceLayerAdvection` (one scheme in the top cells, another below) and
     `model_tracer_advection`, the hook `coupled_model` builds the tracer advection through.
-17. **Simulations** (`src/Simulations.jl`) — `CoupledHydrostaticModel` and `coupled_model`,
+17. **Simulations** (`src/Simulations/`) — `CoupledHydrostaticModel` and `coupled_model`,
     `RunConfig`, `build_simulation` (staged in `assemble_simulation`: `validate_model_inputs`,
     `model_inputs`, `coupled_model`)/`run_simulation` (`run_loops`), writers, callbacks, looping,
     checkpointing, initial conditions, the run tag.

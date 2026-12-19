@@ -518,7 +518,23 @@ One scheme, `surface`, on every face of the top `surface_levels` cells, another,
 - It is a scheme, not a config: `model_tracer_advection` passes it through, or `RiverMouthAdvection`
   wraps it as `interior`.
 
-## 17. Simulations (`src/Simulations.jl`)
+## 17. Simulations (`src/Simulations/`)
+
+| File | Holds |
+|---|---|
+| `Simulations.jl` | the exports, the imports and the include list |
+| `model_components.jl` | free surface, sea ice, radiative forcing and biogeochemistry: their configs and hooks |
+| `closures.jl` | `model_closure`, `BoundarySponge`, `RiverMouthMixing` |
+| `coupled_model.jl` | `CoupledHydrostaticModel`, `coupled_model` |
+| `run_config.jl` | `RunConfig`, `AdaptiveTimeStep`, the run tag |
+| `writers.jl` | the writer configs, their output paths, `attach_writers!`, `validate_writers` |
+| `snapshot_output.jl`, `station_output.jl` | `attach_writer!` for the snapshot writers and for the station and section writers |
+| `checkpoints.jl` | `CheckpointWriter`, `resume_loop` |
+| `callbacks.jl` | `ProgressCallback`, `attach_callback!`, `validate_callbacks`, `validate_required_fields` |
+| `initial_conditions.jl` | `FromForcing`, `FromInitialState`, `FromResults`, `resolve_initial_conditions` |
+| `prepared_files.jl` | the prepared files a run reads, `validate_model_inputs`, `validate_time_coverage` |
+| `build_simulation.jl` | `build_simulation`, `model_inputs` |
+| `run_simulation.jl` | `run_simulation`, `run_loops`, `restart_loop!` |
 
 `coupled_model` lives here, not in `src/FjordSim.jl`: a function defined after the `include` block
 cannot be imported by a module inside it.

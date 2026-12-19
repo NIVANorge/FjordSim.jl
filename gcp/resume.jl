@@ -5,8 +5,8 @@
 # resumed if it holds its run config in a `run_config` field.
 #
 # `run_simulation` resumes into the highest checkpointed loop it finds under `results_root`
-# (`resume_loop`, src/Simulations.jl), so the caller's only job is to have staged that directory
-# back down before this runs.
+# (`resume_loop`, src/Simulations/checkpoints.jl), so the caller's only job is to have staged that
+# directory back down before this runs.
 using FjordSim
 using FjordSim.CLI: log_path, show_compact_error, tee_output
 

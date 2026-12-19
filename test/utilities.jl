@@ -202,6 +202,7 @@ end
 """
     test_grid_config(; kwargs...)
     test_bathymetry_config(; data_root = tempdir(), kwargs...)
+    test_rivers_config(; data_root = tempdir(), kwargs...)
     test_forcing_config(; data_root = tempdir(), kwargs...)
     test_boundaries_config(; data_root = tempdir(), kwargs...)
     test_atmosphere_config(; data_root = tempdir(), kwargs...)
@@ -226,12 +227,17 @@ test_grid_config(;
     longitude = (10.0, 12.0),
     latitude = (59.0, 62.0),
     z_faces = collect(range(-10.0 * size[3], 0.0, length = size[3] + 1)),
-) = EvenGrid(; size, halo, longitude, latitude, z_faces)
+    float_type = Float32,
+) = EvenGrid(; size, halo, longitude, latitude, z_faces, float_type)
 
 test_bathymetry_config(; data_root = tempdir(), kwargs...) = DybdedataConfig(;
     data_root,
     output_file = "bathymetry.nc",
     plot_file = "bathymetry.png",
+    raw_resolution_factor = 4,
+    include_contours = true,
+    contour_stride = 1,
+    interpolation_passes = 1,
     kwargs...,
 )
 
@@ -254,11 +260,24 @@ test_boundaries_config(; data_root = tempdir(), kwargs...) = NorKystBoundaryData
     kwargs...,
 )
 
+test_rivers_config(; data_root = tempdir(), kwargs...) = NVERiversConfig(;
+    data_root,
+    outlets = NVERiver[],
+    start_date = DateTime(2020, 1, 1),
+    stop_date = DateTime(2021, 1, 1),
+    search_radius = 10,
+    maximum_inflow_velocity = 1.0e-3,
+    kwargs...,
+)
+
 test_atmosphere_config(; data_root = tempdir(), kwargs...) = NORA3Config(;
     data_root,
     output_directory = "nora3",
+    resolution = 0.02,
+    padding = 0.1,
     start_date = DateTime(2020, 1, 1),
     stop_date = DateTime(2021, 1, 1),
+    snowfall = false,
     kwargs...,
 )
 

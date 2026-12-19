@@ -187,15 +187,16 @@ function NVERiver(;
 end
 
 """
-    NVERiversConfig(; data_root, outlets, start_date, stop_date, kwargs...)
+    NVERiversConfig(; data_root, outlets, start_date, stop_date, search_radius,
+                    maximum_inflow_velocity, kwargs...)
 
 River forcing from NVE: river mouths and catchment sizes from the ELVIS/REGINE map services, and
 observed daily water temperature and discharge from HydAPI, turned into a volume inflow carrying the
 river's properties.
 
 `start_date` and `stop_date` are the period the river file spans, independent of the run's, and are
-required along with `data_root`, `outlets` and `maximum_inflow_velocity`; everything else has a
-default. HydAPI is asked for every calendar year the period touches (`nve_years`).
+required along with `data_root`, `outlets`, `search_radius` and `maximum_inflow_velocity`; everything
+else has a default. HydAPI is asked for every calendar year the period touches (`nve_years`).
 
 # Outlet discovery
 `minimum_discharge` decides where the outlets come from, and it is the field to reach for first.
@@ -268,7 +269,7 @@ Base.@kwdef struct NVERiversConfig <: AbstractRiverConfig
     margin::Float64 = 0.1
     temperature_name::String = "T"
     constants::Dict{String,Float64} = Dict("S" => 0.0)
-    search_radius::Int = 10
+    search_radius::Int
     maximum_inflow_velocity::Float64
 end
 

@@ -959,7 +959,7 @@ function SeaIceSnapshotWriter(; name, output_file, variables, interval, split_ti
 end
 
 """
-    StationWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius = 10)
+    StationWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius)
 
 A NetCDF time series of whole water-column profiles at named positions, on a `TimeInterval`
 schedule. One file per station.
@@ -1003,7 +1003,7 @@ function StationWriter(;
     stations,
     interval,
     overwrite_existing,
-    search_radius = 10,
+    search_radius,
 )
     return StationWriter(
         validate_station_writer(name, output_file, variables, stations, interval, search_radius)...,
@@ -1013,7 +1013,7 @@ function StationWriter(;
 end
 
 """
-    FieldStationWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius = 10)
+    FieldStationWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius)
 
 The same idea as `StationWriter`, written to JLD2 instead of NetCDF.
 
@@ -1039,7 +1039,7 @@ function FieldStationWriter(;
     stations,
     interval,
     overwrite_existing,
-    search_radius = 10,
+    search_radius,
 )
     return FieldStationWriter(
         validate_station_writer(name, output_file, variables, stations, interval, search_radius)...,
@@ -1049,7 +1049,7 @@ function FieldStationWriter(;
 end
 
 """
-    SectionWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius = 10)
+    SectionWriter(; name, output_file, variables, stations, interval, overwrite_existing, search_radius)
 
 `StationWriter`'s whole-column profiles, all stations in one NetCDF file with a `station`
 dimension. For many stations, such as a section along a fjord.
@@ -1085,7 +1085,7 @@ function SectionWriter(;
     stations,
     interval,
     overwrite_existing,
-    search_radius = 10,
+    search_radius,
 )
     return SectionWriter(
         validate_station_writer(name, output_file, variables, stations, interval, search_radius)...,

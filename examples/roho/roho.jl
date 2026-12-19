@@ -419,6 +419,8 @@ FjordConfig(
         # The vertical Courant bound on the 1 m top cell: 1 mm/s is w·Δt/Δz = 0.18 at the 3-minute
         # `max_time_step`.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Overrides, keyed by each mouth's terminal ELVIS `vassdragsnr`.
         #
         # Suldal, Ulla and Årdal keep their catchment normals. Ulla-Førre transfers 300-2000 km² of
@@ -555,6 +557,7 @@ FjordConfig(
                 ],
                 interval           = 10minutes,
                 overwrite_existing = true,
+                search_radius      = 10,
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),

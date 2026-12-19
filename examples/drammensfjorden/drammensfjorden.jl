@@ -125,6 +125,8 @@ FjordConfig(
         # Drammenselva's flood over many more columns than Oslofjord's grid needs; the log
         # of `add_rivers` states how many.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Overrides keyed by the mouth's terminal ELVIS `vassdragsnr`, both attaching an
         # observed gauge to a mouth discovery finds anyway. They need `NVE_API_KEY` (free
         # at https://hydapi.nve.no/Users); the map services do not.
@@ -168,6 +170,8 @@ FjordConfig(
         padding          = 0.1,
         start_date       = start_date,
         stop_date        = stop_date,
+        # Snow counts as rain: the water does not supply the heat that melts it.
+        snowfall         = false,
     ),
     # Overloads coupled_model and model_tracers.
     model_config = CoupledHydrostaticModel(

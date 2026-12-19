@@ -245,7 +245,7 @@ forcings.
 
 - Never set `Oceananigans.defaults.FloatType` in a setup: it is process-wide, so every config built
   after it — other setups, test fixtures — silently changes precision. The simulation's float type
-  is `EvenGrid`'s `float_type` (default `Float32`, for GPU speed), and a setup passes that same `FT`
+  is `EvenGrid`'s `float_type` (`Float32` for GPU speed), and a setup passes that same `FT`
   to every model component that takes one (`WENO(FT)`, `CATKEVerticalDiffusivity(FT; ...)`,
   `FreezingLimitedOceanTemperature(FT)`, ...), since those read the global when not given one. The
   model clock stays `Float64` whatever the grid is (`coupled_model`): a `Float32` kernel time

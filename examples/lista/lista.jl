@@ -150,6 +150,8 @@ FjordConfig(
         # w·Δt/Δz = 0.18 at the 3-minute `max_time_step`. On 490 m cells most rivers need one
         # column; the log of `add_rivers` states how many each got.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Overrides, keyed by each mouth's terminal ELVIS `vassdragsnr` (from the discovery).
         # A gauge's daily series is the river's inflow, so its floods reach the fjord.
         outlets = [
@@ -209,6 +211,8 @@ FjordConfig(
         padding          = 0.1,
         start_date       = start_date,
         stop_date        = stop_date,
+        # Snow counts as rain: the water does not supply the heat that melts it.
+        snowfall         = false,
     ),
     model_config = CoupledHydrostaticModel(
         buoyancy           = SeawaterBuoyancy(FT, equation_of_state = TEOS10EquationOfState(FT)),

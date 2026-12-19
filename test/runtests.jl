@@ -830,7 +830,7 @@ end
         @test_throws UndefKeywordError DybdedataConfig(data_root = data_root, output_file = "b.nc")
         @test_throws UndefKeywordError DybdedataConfig(output_file = "b.nc", plot_file = "b.png")
 
-        bathymetry_config = DybdedataConfig(
+        bathymetry_config = test_bathymetry_config(
             data_root = data_root,
             output_file = "bathymetry_105to232.nc",
             plot_file = "bathymetry_105to232.png",
@@ -919,8 +919,8 @@ end
         @test forcing_directory(test_forcing_config(output_directory = "/nk")) == "/nk"
         @test forcing_monthly_filename(forcing_config, 2020, 3) == "NorKyst-800m_ZDEPTHS_avg_202003.nc"
 
-        # A setup states its own atmosphere directory and period; only the NORA3 endpoint, the
-        # prepared file names and the target resolution are defaulted.
+        # A setup states its own atmosphere directory, period and target grid; only the NORA3
+        # endpoint and the prepared file names are defaulted.
         @test_throws UndefKeywordError NORA3Config(data_root = data_root)
         @test_throws UndefKeywordError NORA3Config(data_root = data_root, output_directory = "nora3")
         @test_throws UndefKeywordError NORA3Config(output_directory = "nora3")
@@ -933,11 +933,9 @@ end
         @test plot_path(atmosphere_config) == joinpath(data_root, "atmosphere.png")
 
         # ...and an absolute path relocates just that file, as for the other configs.
-        relocated_atmosphere = NORA3Config(
+        relocated_atmosphere = test_atmosphere_config(
             data_root = data_root,
-            output_directory = "nora3",
             output_file = "/shared/atmosphere.nc",
-            start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
         )
         @test atmosphere_path(relocated_atmosphere) == "/shared/atmosphere.nc"
         @test atmosphere_directory(relocated_atmosphere) == joinpath(data_root, "nora3")
@@ -945,12 +943,43 @@ end
             test_atmosphere_config(data_root = data_root, output_directory = "/nora3"),
         ) == "/nora3"
 
+        # A setting whose value is a choice has no default, so a setup that omits it is told which.
+        station_fields = (
+            name = :stations, output_file = "stations.nc", variables = (:T,),
+            stations = [Station(name = "A", longitude = 10.5, latitude = 59.5)],
+            interval = 3600.0, overwrite_existing = true,
+        )
+        sounding_choices = (:raw_resolution_factor, :include_contours, :contour_stride, :interpolation_passes)
+        for (constructor, config, choices) in (
+            (EvenGrid, test_grid_config(), (:float_type,)),
+            (DybdedataConfig, test_bathymetry_config(), sounding_choices),
+            (
+                NVELakeBathymetryConfig,
+                NVELakeBathymetryConfig(
+                    data_root = data_root, output_file = "b.nc", plot_file = "b.png",
+                    lake_number = 1, raw_resolution_factor = 2, interpolation_passes = 1,
+                ),
+                (:raw_resolution_factor, :interpolation_passes),
+            ),
+            (NORA3Config, test_atmosphere_config(), (:resolution, :padding, :snowfall)),
+            (NVERiversConfig, test_rivers_config(), (:search_radius, :maximum_inflow_velocity)),
+            (StationWriter, StationWriter(; station_fields..., search_radius = 10), (:search_radius,)),
+            (FieldStationWriter, FieldStationWriter(; station_fields..., search_radius = 10), (:search_radius,)),
+            (SectionWriter, SectionWriter(; station_fields..., search_radius = 10), (:search_radius,)),
+        )
+            fields = Dict(name => getfield(config, name) for name in fieldnames(typeof(config)))
+            for choice in choices
+                @test_throws UndefKeywordError(choice) constructor(; delete!(copy(fields), choice)...)
+            end
+        end
+
         grid_config = EvenGrid(
             size = (2, 3, 2),
             halo = (1, 1, 1),
             longitude = (10.0, 12.0),
             latitude = (59.0, 62.0),
             z_faces = [-20.0, -10.0, 0.0],
+            float_type = Float32,
         )
 
         boundary_data_config = test_boundaries_config(; data_root)
@@ -1089,6 +1118,7 @@ end
                 longitude = (10.0, 12.0),
                 latitude = (59.0, 62.0),
                 z_faces = [-20.0, -10.0, 0.0],
+                float_type = Float32,
             ),
             bathymetry_config = test_bathymetry_config(data_root = data_root),
             forcing_config = test_forcing_config(data_root = data_root),
@@ -1276,7 +1306,7 @@ end
     end
 
     @testset "run record" begin
-        rivers = NVERiversConfig(
+        rivers = test_rivers_config(
             data_root = tempdir(), start_date = DateTime(2020), stop_date = DateTime(2021),
             outlets = NVERiver[], maximum_inflow_velocity = 0.01, api_key = "SECRET-KEY",
         )
@@ -1320,9 +1350,9 @@ end
                 grid_config = EvenGrid(
                     size = (8, 8, 2), halo = (3, 3, 3),
                     longitude = (5.5, 5.6), latitude = (60.0, 60.1),
-                    z_faces = [-20.0, -10.0, 0.0],
+                    z_faces = [-20.0, -10.0, 0.0], float_type = Float32,
                 ),
-                bathymetry_config = DybdedataConfig(
+                bathymetry_config = test_bathymetry_config(
                     data_root = $(repr(tmp)), output_file = "b.nc", plot_file = "b.png",
                 ),
                 forcing_config = NorKystConfig(
@@ -2368,7 +2398,7 @@ end
         mktempdir() do tmp
             config = NVELakeBathymetryConfig(
                 data_root = tmp, output_file = "bathymetry.nc", plot_file = "bathymetry.png",
-                lake_number = 7, raw_resolution_factor = 2,
+                lake_number = 7, raw_resolution_factor = 2, interpolation_passes = 1,
             )
             mkpath(FjordSim.Bathymetry.lake_directory(config))
             path(kind) = FjordSim.Bathymetry.lake_feature_path(config, kind)
@@ -2877,7 +2907,7 @@ end
             latitude = 59.9010,
             mean_discharge = 3.0,
         )
-        rivers = NVERiversConfig(
+        rivers = test_rivers_config(
             data_root = "/data/oslofjord",
             outlets = [glomma, akerselva],
             start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
@@ -2893,7 +2923,7 @@ end
         # The inflow speed is a stability bound on the setup's own grid and time step, so it has no
         # default to fall back on: a config that omits it fails at construction.
         @test_throws UndefKeywordError NVERiversConfig(
-            data_root = "/data/oslofjord", outlets = [glomma],
+            data_root = "/data/oslofjord", outlets = [glomma], search_radius = 10,
             start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
         )
 
@@ -2920,7 +2950,7 @@ end
         @test occursin("ReferenceTime=2020-01-01/2021-01-01", url)
 
         mktempdir() do tmp
-            keyed = NVERiversConfig(
+            keyed = test_rivers_config(
                 data_root = tmp, outlets = [glomma],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated",
@@ -2930,7 +2960,7 @@ end
 
             # A stated key wins over the environment; with neither, the error names the variable and
             # where to get a key, rather than surfacing as an HTTP 401 with an empty body.
-            unkeyed = NVERiversConfig(
+            unkeyed = test_rivers_config(
                 data_root = tmp, outlets = [glomma],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 maximum_inflow_velocity = 1.0e-3,
@@ -2961,7 +2991,7 @@ end
             )
             @test endswith(path, "observations_2.1087.0_1003_2020.json")
 
-            cached = NVERiversConfig(
+            cached = test_rivers_config(
                 data_root = tmp, outlets = [glomma],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated",
@@ -3039,7 +3069,7 @@ end
 
             # An outlet naming no temperature station is the documented escape for an untrustworthy
             # sensor: it borrows the gauged outlets' temperature, date by date.
-            mixed = NVERiversConfig(
+            mixed = test_rivers_config(
                 data_root = tmp, outlets = [glomma, akerselva],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated",
@@ -3052,7 +3082,7 @@ end
             @test all(iszero, series["S"])
 
             # With nothing gauged at all there is no temperature to borrow.
-            quiet = NVERiversConfig(
+            quiet = test_rivers_config(
                 data_root = tmp, outlets = [akerselva],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated",
@@ -3070,7 +3100,7 @@ end
                 Rivers.nve_observations_path(cached, "2.43.0", Rivers.NVE_WATER_TEMPERATURE, 2020),
                 frozen_response,
             )
-            frozen = NVERiversConfig(
+            frozen = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(
                     id = 1, name = "Glomstadfoss", longitude = 11.3, latitude = 60.8,
@@ -3083,7 +3113,7 @@ end
             @test series["T"][1, :] == Float32[0, 0.4, 6.5]
 
             # A missing cache names the step that fills it rather than failing on a JSON read.
-            absent = NVERiversConfig(
+            absent = test_rivers_config(
                 data_root = tmp, outlets = [glomma],
                 start_date = DateTime(2019, 1, 1), stop_date = DateTime(2020, 1, 1),
                 api_key = "stated",
@@ -3114,7 +3144,7 @@ end
             @test discharge[1, 2] ∈ (900.0, 1100.0)
 
             # `discharge_fraction` scales whatever answered, so two mouths can share one gauge.
-            halved = NVERiversConfig(
+            halved = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(
                     id = 1, name = "Glomma", longitude = 10.9709, latitude = 59.1859,
@@ -3127,7 +3157,7 @@ end
             @test river_discharge(halved, times)[1, [1, 3]] == [450.0, 550.0]
 
             # A stated `mean_discharge` outranks the gauge, and is constant in time.
-            stated = NVERiversConfig(
+            stated = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(
                     id = 1, name = "Glomma", longitude = 10.9709, latitude = 59.1859,
@@ -3161,7 +3191,7 @@ end
                 level_station = "2.101.0", level_area = area,
             )
             @test (Rivers.NVE_WATER_LEVEL, "2.101.0") in Rivers.nve_outlet_series(outlet)
-            lake = NVERiversConfig(
+            lake = test_rivers_config(
                 data_root = tmp, outlets = [akerselva, outlet],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated",
@@ -3172,7 +3202,7 @@ end
 
             # A level rising faster than the inflows explain would need water entering through the
             # outlet, which it does not carry.
-            dry = NVERiversConfig(
+            dry = test_rivers_config(
                 data_root = tmp,
                 outlets = [
                     NVERiver(id = 1, name = "Trickle", longitude = 10.5, latitude = 59.5, mean_discharge = 1.0),
@@ -3188,7 +3218,7 @@ end
             @test_throws ArgumentError NVERiver(
                 id = 3, name = "No area", longitude = 10.6, latitude = 59.6, level_station = "2.101.0",
             )
-            twice = NVERiversConfig(
+            twice = test_rivers_config(
                 data_root = tmp, outlets = [outlet, Rivers.nve_river_with_id(outlet, 3)],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 api_key = "stated", maximum_inflow_velocity = 1.0e-3,
@@ -3197,7 +3227,7 @@ end
 
             # With neither, the catchment normal the outlet was discovered with, constant in time —
             # what lets a river with no gauge still enter at its own size.
-            normal = NVERiversConfig(
+            normal = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(
                     id = 3, name = "Ungauged", longitude = 10.5, latitude = 59.5,
@@ -3210,7 +3240,7 @@ end
             @test river_discharge(normal, times) == fill(7.0, 1, 3)
 
             # A river of unknown size is an error naming it: there is no neutral volume to add.
-            sizeless = NVERiversConfig(
+            sizeless = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(id = 4, name = "Sizeless", longitude = 10.5, latitude = 59.5)],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
@@ -3229,7 +3259,7 @@ end
 
             # HydAPI is asked for the years the config's period touches, its end exclusive: a period
             # ending at midnight on 1 January asks nothing of the year after.
-            fall = NVERiversConfig(
+            fall = test_rivers_config(
                 data_root = tmp, outlets = [glomma], maximum_inflow_velocity = 1.0e-3,
                 start_date = DateTime(2024, 10, 1), stop_date = DateTime(2027, 1, 1),
             )
@@ -3274,7 +3304,7 @@ end
         domain = (10.0, 59.0, 11.0, 60.0)
 
         fixture(tmp; kwargs...) = begin
-            config = NVERiversConfig(;
+            config = test_rivers_config(;
                 data_root = tmp, outlets = NVERiver[],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 maximum_inflow_velocity = 1.0e-3, kwargs...,
@@ -3314,7 +3344,7 @@ end
         mktempdir() do tmp
             # With no `minimum_discharge` nothing is discovered and nothing is read, so a config that
             # states its own outlets is unaffected.
-            stated = NVERiversConfig(
+            stated = test_rivers_config(
                 data_root = tmp,
                 outlets = [NVERiver(id = 7, name = "Manual", longitude = 10.5, latitude = 59.5)],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
@@ -3390,7 +3420,7 @@ end
                 "010.Z" => Dict{String,Any}("name" => "Bekk B", "qnormal_mm3aar" => runoff(2.0)),
                 "020.Z" => Dict{String,Any}("name" => "Bekk A", "qnormal_mm3aar" => runoff(2.0)),
             )
-            config = NVERiversConfig(
+            config = test_rivers_config(
                 data_root = tmp, outlets = NVERiver[],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 minimum_discharge = 0.5,
@@ -3498,7 +3528,7 @@ end
             @test !Rivers.nve_cache_covers(joinpath(tmp, "absent.json"), domain)
 
             # Reading a cache that was never written names the step that writes it.
-            missing_config = NVERiversConfig(
+            missing_config = test_rivers_config(
                 data_root = joinpath(tmp, "empty"), outlets = NVERiver[],
                 start_date = DateTime(2020, 1, 1), stop_date = DateTime(2021, 1, 1),
                 minimum_discharge = 0.5, maximum_inflow_velocity = 1.0e-3,
@@ -6639,6 +6669,7 @@ end
                 stations = [station],
                 interval = 3600.0,
                 overwrite_existing = true,
+                search_radius = 10,
             )
             bare = (; grid_config = test_grid_config(), bathymetry_config = test_bathymetry_config(data_root = tmp))
             @test FjordSim.Configs.observation_configs(FjordConfig(; bare...)) === ()
@@ -6978,6 +7009,7 @@ end
             stations = stations,
             interval = 3600.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
 
         @test writer.variables == (:u, :v)
@@ -6993,6 +7025,7 @@ end
             stations = stations[1:1],
             interval = 600.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
         @test FjordSim.Simulations.writer_keys(field_writer) == (:tidegauge_Km1,)
 
@@ -7002,19 +7035,19 @@ end
             name = :x, output_file = "x.nc", variables = (:T,),
             stations = [Station(name = "A-1", longitude = 1.0, latitude = 1.0),
                         Station(name = "A 1", longitude = 2.0, latitude = 2.0)],
-            interval = 3600.0, overwrite_existing = true,
+            interval = 3600.0, overwrite_existing = true, search_radius = 10,
         )
         @test_throws ArgumentError StationWriter(
             name = :x, output_file = "x.nc", variables = (:T,), stations = Station[],
-            interval = 3600.0, overwrite_existing = true,
+            interval = 3600.0, overwrite_existing = true, search_radius = 10,
         )
         @test_throws ArgumentError StationWriter(
             name = :x, output_file = "x.nc", variables = (), stations = stations,
-            interval = 3600.0, overwrite_existing = true,
+            interval = 3600.0, overwrite_existing = true, search_radius = 10,
         )
         @test_throws ArgumentError StationWriter(
             name = :x, output_file = "x.nc", variables = (:T,), stations = stations,
-            interval = 0.0, overwrite_existing = true,
+            interval = 0.0, overwrite_existing = true, search_radius = 10,
         )
         @test_throws ArgumentError StationWriter(
             name = :x, output_file = "x.nc", variables = (:T,), stations = stations,
@@ -7049,6 +7082,7 @@ end
                         Station(name = "TØ-1", longitude = 10.4, latitude = 59.2)],
             interval = 3600.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
         simulation = test_run_config(results_root = directory, writers = (writer,))
 
@@ -7091,6 +7125,7 @@ end
             stations = [gauge],
             interval = 600.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
         simulation = test_run_config(results_root = directory, writers = (writer,))
         # Oceananigans' JLD2 layout: one record per iteration under `timeseries/<field>`, beside a
@@ -7165,6 +7200,7 @@ end
                         Station(name = "partial", longitude = 10.875, latitude = 59.875)],
             interval = 3600.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
         placed = @test_logs (:warn,) match_mode = :any FjordSim.Simulations.station_cells(
             writer, fixture.grid,
@@ -7198,6 +7234,7 @@ end
                         Station(name = "outside", longitude = 12.0, latitude = 59.5)],
             interval = 1.0,
             overwrite_existing = true,
+            search_radius = 10,
         )
         @test FjordSim.Simulations.writer_keys(writer) == (:section,)
         @test FjordSim.Simulations.output_path_trait(writer) isa FjordSim.Simulations.NamesOutputFile

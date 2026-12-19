@@ -69,6 +69,7 @@ FjordConfig(
         plot_file             = "bathymetry.png",
         lake_number           = 118,
         raw_resolution_factor = 2,
+        interpolation_passes  = 1,
         major_basins          = 1,
         # The Oslofjord smoothing set, less its open-edge stages.
         minimum_depth         = 2.0,
@@ -94,6 +95,8 @@ FjordConfig(
         # 3-minute `max_time_step`; Lågen and Gausa's ~1100 m³/s scaled peak spreads over ~27
         # columns.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius           = 10,
         outlets = [
             # Gudbrandsdalslågen at Lillehammer, with Gausa, which joins it above the mouth. Lågen
             # has no water temperature for 2025 after August, so both take Glomma's at

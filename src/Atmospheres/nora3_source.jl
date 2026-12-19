@@ -67,13 +67,14 @@ const NORA3_EASTWARD_NAME = "u_wind_10m"
 const NORA3_NORTHWARD_NAME = "v_wind_10m"
 
 """
-    NORA3Config(; data_root, output_directory, start_date, stop_date, kw...)
+    NORA3Config(; data_root, output_directory, resolution, padding, start_date, stop_date, snowfall,
+                kw...)
 
 Atmosphere configuration for the MET Norway NORA3 reanalysis, served per forecast lead hour over
 OPeNDAP from `thredds.met.no`.
 
-`data_root`, `output_directory`, `start_date` and `stop_date` have no defaults, so a setup that
-forgets one gets an `UndefKeywordError` rather than a silent fallback.
+`data_root`, `output_directory`, `resolution`, `padding`, `start_date`, `stop_date` and `snowfall`
+have no defaults, so a setup that forgets one gets an `UndefKeywordError` rather than a silent fallback.
 
 The download normalizes NORA3's forecast structure away: it selects the forecast lead supplying
 each hour, de-accumulates the accumulated fluxes *within* a run, rotates the winds to
@@ -92,8 +93,9 @@ variable names. `prepare_atmosphere` is then a pure regrid.
   month it touches is downloaded, its end exclusive (`coverage_months`), and the prepared axis is
   padded to its ends. A month's first hours come from the 18Z run of the day before, which is
   fetched automatically.
-- `snowfall`: Also fetch solid precipitation and prepare it as `snowfall`, leaving `precipitation`
-  the liquid part. A month downloaded with the other setting is fetched again.
+- `snowfall`: `true` also fetches solid precipitation and prepares it as `snowfall`, leaving
+  `precipitation` the liquid part; `false` leaves `precipitation` the total, which the model takes as
+  rain. A month downloaded with the other setting is fetched again.
 
 A relative `output_file`, `plot_file` or `output_directory` resolves against `data_root`; an
 absolute one relocates just that file.
@@ -104,11 +106,11 @@ Base.@kwdef struct NORA3Config <: AbstractAtmosphereConfig
     output_file::String = "atmosphere.nc"
     plot_file::String = "atmosphere.png"
     opendap_url::String = NORA3_OPENDAP_URL
-    resolution::Float64 = 0.02
-    padding::Float64 = 0.1
+    resolution::Float64
+    padding::Float64
     start_date::DateTime
     stop_date::DateTime
-    snowfall::Bool = false
+    snowfall::Bool
 end
 
 """

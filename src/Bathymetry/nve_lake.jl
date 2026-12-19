@@ -27,7 +27,8 @@ The points and contour vertices are gridded with the outline's vertices at 0 m b
 interpolation `DybdedataConfig` uses, and every cell whose centre is outside the outline — the shore
 and the lake's islands — is land (`write_lake_bathymetry`).
 
-`data_root`, `output_file`, `plot_file` and `lake_number` are required.
+`data_root`, `output_file`, `plot_file`, `lake_number`, `raw_resolution_factor` and
+`interpolation_passes` are required.
 
 # Fields
 - `download_directory`: where the downloaded GeoJSON and the raw gridded file go, under `data_root`.
@@ -44,9 +45,9 @@ Base.@kwdef struct NVELakeBathymetryConfig <: AbstractBathymetryConfig
     plot_file::String
     lake_number::Int
     download_directory::String = "nve_lake"
-    raw_resolution_factor::Int = 4
+    raw_resolution_factor::Int
     padding_cells::Int = 0
-    interpolation_passes::Int = 1
+    interpolation_passes::Int
     major_basins::Int = 1
     minimum_depth::Float64 = 0.0
     max_island_cells::Int = 0

@@ -287,6 +287,8 @@ FjordConfig(
         minimum_discharge = 0.5,
         # A vertical Courant number of 0.18 on the 1 m top cell at the 3-minute time step.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Gauges attached to discovered mouths, keyed by `vassdragsnr`. The rest run at their
         # catchment's normal.
         outlets = [
@@ -457,6 +459,7 @@ FjordConfig(
                 stations           = OSLOFJORD_TIDE_GAUGES,
                 interval           = 1hour,
                 overwrite_existing = true,
+                search_radius      = 10,
             ),
             SectionWriter(
                 name               = :section,
@@ -465,6 +468,7 @@ FjordConfig(
                 stations           = DRAMMENSFJORD_SECTION,
                 interval           = 1hour,
                 overwrite_existing = true,
+                search_radius      = 10,
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),

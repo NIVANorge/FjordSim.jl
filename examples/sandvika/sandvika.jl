@@ -132,6 +132,8 @@ FjordConfig(
         # w·Δt/Δz = 0.18 at the 3-minute `max_time_step`. A 50 m column then takes 2.5 m³/s, so
         # the larger rivers spread over several columns; the log of `add_rivers` states how many.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Sandvikselva's gauge, as in `oslofjorden.jl`. `add_rivers` needs at least one
         # temperature record.
         outlets = [
@@ -167,6 +169,8 @@ FjordConfig(
         padding          = 0.1,
         start_date       = start_date,
         stop_date        = stop_date,
+        # Snow counts as rain: the water does not supply the heat that melts it.
+        snowfall         = false,
     ),
     model_config = CoupledHydrostaticModel(
         buoyancy           = SeawaterBuoyancy(FT, equation_of_state = TEOS10EquationOfState(FT)),

@@ -119,8 +119,7 @@ A new data source is a new config type, not an edit to the pipeline: `docs/addin
 
 ## The grid
 
-`EvenGrid` takes `size`, `halo`, `longitude`, `latitude`, `z_faces` and `float_type` (default
-`Float32`).
+`EvenGrid` takes `size`, `halo`, `longitude`, `latitude`, `z_faces` and `float_type`, all required.
 
 - **Float type.** Define `FT = Float32` (or `Float64`) once, give it to `EvenGrid(float_type = FT)`
   and to every model component that takes one — `WENO(FT)`, `WENOVectorInvariant(FT)`,
@@ -144,17 +143,17 @@ A new data source is a new config type, not an edit to the pipeline: `docs/addin
 
 ## The bathymetry
 
-`DybdedataConfig` requires `data_root`, `output_file` and `plot_file`. Its defaults leave every
-optional smoothing stage off:
+`DybdedataConfig` requires `data_root`, `output_file`, `plot_file` and the fields marked "required"
+below. Its defaults leave every optional smoothing stage off:
 
 | Field | Default | What it does |
 |---|---|---|
 | `geodatabase_file` | `GEONORGE_DYBDEDATA_GDB` | the national FileGDB, downloaded (4.5 GB) into `data_root` if missing |
-| `raw_resolution_factor` | `4` | native gridding resolution, as a multiple of the model resolution |
+| `raw_resolution_factor` | required | native gridding resolution, as a multiple of the model resolution |
 | `padding_cells` | `0` | model-cell widths of soundings read around the box |
-| `include_contours`, `contour_stride` | `true`, `1` | use depth contours besides soundings |
+| `include_contours`, `contour_stride` | required | use depth contours besides soundings, and every n-th of their vertices |
 | `max_sounding_distance` | `Inf` | turn wet cells farther than this many metres from any sounding into land |
-| `interpolation_passes` | `1` | passed to `NumericalEarth.regrid_bathymetry` |
+| `interpolation_passes` | required | passed to `NumericalEarth.regrid_bathymetry` |
 | `major_basins` | `1` | keep this many largest connected water bodies (drops lakes) |
 | `minimum_depth` | `0.0` | deepen every wet cell shallower than this, m |
 | `open_boundary_land_cells` | `0` | flood land within this many rows of an open edge |
@@ -201,21 +200,24 @@ spacing have to be worked out for the new grid rather than copied:
 - **`CATKEVerticalDiffusivity`'s `minimum_tke`** sets the background `κ = 0.098·e_min/N` wherever the
   prognostic TKE is below it, which in a stratified fjord is most of the column, so it is effectively
   the vertical-mixing knob.
-- **River inflow.** `NVERiversConfig` requires `data_root`, `outlets`, `start_date`, `stop_date`
-  and `maximum_inflow_velocity`. `maximum_inflow_velocity` bounds the vertical Courant number
-  `w·Δt/Δz` through the top cell: at 1e-3 m/s, a 1 m top cell and a 180 s `max_time_step` it is
-  0.18. `minimum_discharge` defaults to `Inf`, meaning no discovery: `outlets` must then state every
-  river and its mouth. A discharge in m³/s instead discovers every mouth at or above it from NVE's
-  river network, and `outlets` become overrides that attach gauges. Discovery finds only mouths
-  draining to the sea, so a lake states its rivers. A river naming a `level_station` and
-  `level_area` is a lake's outlet: its discharge is negative, removing what the other rivers bring
-  in less what the observed level says the lake stored. A river temperature below 0 °C, a sensor under ice,
-  is raised to 0 °C.
+- **River inflow.** `NVERiversConfig` requires `data_root`, `outlets`, `start_date`, `stop_date`,
+  `search_radius` and `maximum_inflow_velocity`. `search_radius` is how many cells out from a mouth
+  on land `add_rivers` looks for a coastal water cell. `maximum_inflow_velocity` bounds the vertical
+  Courant number `w·Δt/Δz` through the top cell: at 1e-3 m/s, a 1 m top cell and a 180 s
+  `max_time_step` it is 0.18. `minimum_discharge` defaults to `Inf`, meaning no discovery: `outlets`
+  must then state every river and its mouth. A discharge in m³/s instead discovers every mouth at or
+  above it from NVE's river network, and `outlets` become overrides that attach gauges. Discovery
+  finds only mouths draining to the sea, so a lake states its rivers. A river naming a
+  `level_station` and `level_area` is a lake's outlet: its discharge is negative, removing what the
+  other rivers bring in less what the observed level says the lake stored. A river temperature below
+  0 °C, a sensor under ice, is raised to 0 °C.
 - **Sea ice.** `sea_ice = FreezingLimitedOceanTemperature(FT)` only holds the water at or above
   freezing. `SlabSeaIce(ice_salinity = ..., conductivity = ...)` grows ice that insulates the water
   and shields it from the wind, without drifting. In fresh water `ice_salinity` must be 0, or freezing
   drives the salinity negative. Without snow the ice grows too thick, so set
   `NORA3Config(snowfall = true)` too, which needs its own download.
+- **Snowfall.** `NORA3Config` requires `snowfall`. `true` lets snow fall as snow, and open water
+  supplies the heat that melts it. `false` counts all precipitation as rain.
 - **Shortwave below the surface.** `radiative_forcing = nothing` heats the top cell with all of the
   transmitted shortwave. `TwoColorRadiationConfig(...)` spreads it down in two bands; the second
   band's `second_decay_scale` is the water's clarity, a few metres in a turbid fjord against

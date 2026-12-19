@@ -115,8 +115,8 @@ latitude, with explicit vertical faces.
 - `longitude`: `(west, east)` longitude bounds in degrees.
 - `latitude`: `(south, north)` latitude bounds in degrees.
 - `z_faces`: Vertical face coordinates in increasing order (bottom to top).
-- `float_type`: The float type the simulation grid, and so the model, runs in. `Float32` by
-  default, because it is much faster on a GPU. Only `simulation_grid` reads it: `domain_grid`, which
+- `float_type`: The float type the simulation grid, and so the model, runs in. `Float32` is much
+  faster on a GPU. Only `simulation_grid` reads it: `domain_grid`, which
   the prepare steps regrid onto, stays in Oceananigans' own default so it matches the source grids
   they interpolate from.
 
@@ -131,7 +131,7 @@ Base.@kwdef struct EvenGrid <: AbstractGridConfig
     longitude::NTuple{2,Float64}
     latitude::NTuple{2,Float64}
     z_faces::Vector{Float64}
-    float_type::DataType = Float32
+    float_type::DataType
 end
 
 # Neither reaches a prepared file, which holds cell values alone, in a type of its own.

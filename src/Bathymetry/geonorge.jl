@@ -26,7 +26,9 @@ end
 Configuration for `prepare_bathymetry` driven by the Geonorge Sjøkart Dybdedata FileGDB
 dataset, which it reaches through `bathymetry_dataset` and `regrid_options`.
 
-`data_root`, `output_file` and `plot_file` are required: a setup names its own output files.
+`data_root`, `output_file` and `plot_file` are required: a setup names its own output files. So are
+`raw_resolution_factor`, `include_contours`, `contour_stride` and `interpolation_passes`, which
+decide how the soundings become depths. The optional stages are off by default.
 The FileGDB name is a property of the Geonorge dataset, so it defaults to
 `GEONORGE_DYBDEDATA_GDB` and is downloaded into `data_root` on first use.
 
@@ -41,10 +43,10 @@ across fjords.
 - `plot_file`: Name of the diagnostic bathymetry plot. Required.
 - `geodatabase_file`: Name of the Geonorge Sjøkart FileGDB database.
 - `raw_directory`: Scratch directory holding the intermediate regional raw dataset.
-- `raw_resolution_factor`: Native raw-grid refinement relative to the target grid.
+- `raw_resolution_factor`: Native raw-grid refinement relative to the target grid. Required.
 - `padding_cells`: Number of target-grid cell widths added around the region.
-- `include_contours`: Sample `dybdekurve` contour lines in addition to depth points.
-- `contour_stride`: Sample every n-th contour vertex.
+- `include_contours`: Sample `dybdekurve` contour lines in addition to depth points. Required.
+- `contour_stride`: Sample every n-th contour vertex. Required.
 - `max_sounding_distance`: Turn every wet native cell farther than this many metres from any
   sampled sounding into land. `Inf` disables it.
 
@@ -52,7 +54,7 @@ across fjords.
   surrounding soundings, however far away. Where the FileGDB has neither soundings nor land — foreign
   territory, or a gap in its inland coverage — that invents open water far from any sounding.
   Applied to a copy of the cached raw file, so changing it never re-runs the gridding.
-- `interpolation_passes`: Passed to `NumericalEarth.regrid_bathymetry`.
+- `interpolation_passes`: Passed to `NumericalEarth.regrid_bathymetry`. Required.
 - `major_basins`: Passed to `NumericalEarth.regrid_bathymetry`.
 - `minimum_depth`: Passed to `NumericalEarth.regrid_bathymetry`, as a positive depth in metres.
   Every wet cell shallower than this is *deepened* to exactly it (`min(h, -minimum_depth)`), so
@@ -164,12 +166,12 @@ Base.@kwdef struct DybdedataConfig <: AbstractBathymetryConfig
     plot_file::String
     geodatabase_file::String = GEONORGE_DYBDEDATA_GDB
     raw_directory::String = download_bathymetry_cache
-    raw_resolution_factor::Int = 4
+    raw_resolution_factor::Int
     padding_cells::Int = 0
-    include_contours::Bool = true
-    contour_stride::Int = 1
+    include_contours::Bool
+    contour_stride::Int
     max_sounding_distance::Float64 = Inf
-    interpolation_passes::Int = 1
+    interpolation_passes::Int
     major_basins::Int = 1
     minimum_depth::Float64 = 0.0
     open_boundary_land_cells::Int = 0

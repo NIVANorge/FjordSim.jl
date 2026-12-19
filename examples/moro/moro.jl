@@ -140,6 +140,8 @@ FjordConfig(
         # `max_time_step`. On 500 m cells most rivers need one column; the log of `add_rivers`
         # states how many each got.
         maximum_inflow_velocity = 1.0e-3,
+        # Cells out from a mouth on land to look for a coastal water cell.
+        search_radius = 10,
         # Water temperature only: every river with a HydAPI daily temperature station on its own
         # watercourse, near the mouth, recorded on all 365 days of 2023. The other mouths carry
         # these rivers' daily mean (`nve_fill_temperatures!`); with none, `add_rivers` fails.
@@ -188,6 +190,8 @@ FjordConfig(
         padding          = 0.1,
         start_date       = start_date,
         stop_date        = stop_date,
+        # Snow counts as rain: the water does not supply the heat that melts it.
+        snowfall         = false,
     ),
     model_config = CoupledHydrostaticModel(
         buoyancy           = SeawaterBuoyancy(FT, equation_of_state = TEOS10EquationOfState(FT)),
@@ -282,6 +286,7 @@ FjordConfig(
                 ],
                 interval           = 10minutes,
                 overwrite_existing = true,
+                search_radius      = 10,
             ),
             CheckpointWriter(interval = 12hours, cleanup = true),
         ),
